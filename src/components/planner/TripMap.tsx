@@ -156,30 +156,40 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef }: TripMap
     }
   }, [stops, routePath]);
 
+  const getMapBias = () => {
+    const center = mapInstanceRef.current?.getCenter();
+    return center ? { lat: center.lat, lon: center.lng } : undefined;
+  };
+
   useEffect(() => {
     const trimmed = query.trim();
     if (trimmed.length < 2) {
       setResults([]);
+      setIsSearching(false);
       setIsDropdownOpen(false);
       return;
     }
 
-    let cancelled = false;
+    const controller = new AbortController();
     const timer = window.setTimeout(async () => {
+      setIsDropdownOpen(true);
       setIsSearching(true);
       try {
-        const items = await searchLocations(trimmed);
-        if (!cancelled) {
+        const items = await searchLocations(trimmed, {
+          bias: getMapBias(),
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) {
           setResults(items);
           setIsDropdownOpen(true);
         }
       } finally {
-        if (!cancelled) setIsSearching(false);
+        if (!controller.signal.aborted) setIsSearching(false);
       }
-    }, 350);
+    }, 300);
 
     return () => {
-      cancelled = true;
+      controller.abort();
       window.clearTimeout(timer);
     };
   }, [query]);
@@ -188,9 +198,10 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef }: TripMap
     e.preventDefault();
     const trimmed = query.trim();
     if (!trimmed) return;
+    setIsDropdownOpen(true);
     setIsSearching(true);
     try {
-      const items = await searchLocations(trimmed);
+      const items = await searchLocations(trimmed, { bias: getMapBias() });
       setResults(items);
       setIsDropdownOpen(true);
     } finally {
@@ -272,7 +283,21 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef }: TripMap
             {!isSearching &&
               results.map((item) => (
                 <div key={item.id} className="map-search-item">
-                  <div className="map-search-item-info">
+                  <div
+                    className="map-search-item-info"
+                    role="button"
+                    tabIndex={0}
+                    title="Bấm để xem vị trí trên bản đồ"
+                    onClick={() =>
+                      mapInstanceRef.current?.setView([item.lat, item.lon], 16, { animate: true })
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        mapInstanceRef.current?.setView([item.lat, item.lon], 16, { animate: true });
+                      }
+                    }}
+                  >
                     <div className="map-search-item-head">
                       <span className="map-search-item-name">{item.name}</span>
                       <span className={`space-pill is-${item.spaceType}`}>
