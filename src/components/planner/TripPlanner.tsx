@@ -20,6 +20,7 @@ import { CSS } from "@dnd-kit/utilities";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Header } from "@/components/Header";
+import { fetchRoadRoute, type RoadRouteResult } from "@/services/weatherApi";
 import type { PlaceSearchResult, TransportMode, Trip, TripStop, TripType } from "@/types/trip";
 import {
   TRANSPORT_LABELS,
@@ -266,6 +267,7 @@ export function TripPlanner() {
   const [isSavedMenuOpen, setIsSavedMenuOpen] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState(false);
   const [storageError, setStorageError] = useState<string | null>(null);
+  const [roadRoute, setRoadRoute] = useState<{ key: string; data: RoadRouteResult } | null>(null);
 
   const savedMenuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -366,9 +368,39 @@ export function TripPlanner() {
     });
   };
 
+  const routeKey = useMemo(
+    () =>
+      `${trip.transportMode}:${trip.stops.map((s) => `${s.lat.toFixed(5)},${s.lon.toFixed(5)}`).join(";")}`,
+    [trip.stops, trip.transportMode]
+  );
+
+  useEffect(() => {
+    if (trip.stops.length < 2) {
+      setRoadRoute(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    fetchRoadRoute(trip.stops, trip.transportMode, controller.signal).then((data) => {
+      if (!controller.signal.aborted) {
+        setRoadRoute(data ? { key: routeKey, data } : null);
+      }
+    });
+
+    return () => controller.abort();
+  }, [routeKey, trip.stops, trip.transportMode]);
+
+  const activeRoadRoute = roadRoute?.key === routeKey ? roadRoute.data : null;
+
   const schedule = useMemo(
-    () => computeTripSchedule(trip.stops, trip.departureTime, trip.transportMode),
-    [trip.stops, trip.departureTime, trip.transportMode]
+    () =>
+      computeTripSchedule(
+        trip.stops,
+        trip.departureTime,
+        trip.transportMode,
+        activeRoadRoute?.legs
+      ),
+    [trip.stops, trip.departureTime, trip.transportMode, activeRoadRoute]
   );
 
   const focusMapSearch = () => {
@@ -633,6 +665,7 @@ export function TripPlanner() {
 
           <TripMap
             stops={trip.stops}
+            routePath={activeRoadRoute?.path}
             onAddStop={handleAddStop}
             searchInputRef={searchInputRef}
           />

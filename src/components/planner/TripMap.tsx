@@ -8,13 +8,14 @@ import type { PlaceSearchResult, TripStop } from "@/types/trip";
 
 interface TripMapProps {
   stops: TripStop[];
+  routePath?: [number, number][] | null;
   onAddStop: (place: PlaceSearchResult) => void;
   searchInputRef: RefObject<HTMLInputElement | null>;
 }
 
 const DEFAULT_CENTER: [number, number] = [10.7769, 106.7009];
 
-export function TripMap({ stops, onAddStop, searchInputRef }: TripMapProps) {
+export function TripMap({ stops, routePath, onAddStop, searchInputRef }: TripMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const searchOverlayRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -111,14 +112,16 @@ export function TripMap({ stops, onAddStop, searchInputRef }: TripMapProps) {
     group.clearLayers();
 
     if (stops.length >= 2) {
-      L.polyline(
-        stops.map((s) => [s.lat, s.lon] as [number, number]),
-        {
-          color: "#38bdf8",
-          weight: 3.5,
-          opacity: 0.9,
-        }
-      ).addTo(group);
+      const path =
+        routePath && routePath.length >= 2
+          ? routePath
+          : stops.map((s) => [s.lat, s.lon] as [number, number]);
+      L.polyline(path, {
+        color: "#38bdf8",
+        weight: 4,
+        opacity: 0.92,
+        lineJoin: "round",
+      }).addTo(group);
     }
 
     stops.forEach((stop, index) => {
@@ -151,7 +154,7 @@ export function TripMap({ stops, onAddStop, searchInputRef }: TripMapProps) {
         map.fitBounds(bounds, { padding: [56, 56], maxZoom: 14, animate: true });
       }
     }
-  }, [stops]);
+  }, [stops, routePath]);
 
   useEffect(() => {
     const trimmed = query.trim();
