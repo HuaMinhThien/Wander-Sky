@@ -59,24 +59,145 @@ function toPlaceResult(item: NominatimPlace, fallbackLat?: number, fallbackLon?:
   };
 }
 
-export async function searchLocations(query: string): Promise<PlaceSearchResult[]> {
+interface PhotonFeature {
+  geometry?: { coordinates?: [number, number] };
+  properties?: {
+    osm_id?: number;
+    osm_type?: string;
+    osm_key?: string;
+    osm_value?: string;
+    name?: string;
+    housenumber?: string;
+    street?: string;
+    district?: string;
+    locality?: string;
+    city?: string;
+    county?: string;
+    state?: string;
+    country?: string;
+  };
+}
+
+function fromPhotonFeature(feature: PhotonFeature): PlaceSearchResult | null {
+  const coords = feature.geometry?.coordinates;
+  const props = feature.properties;
+  if (!coords || coords.length < 2 || !props) return null;
+
+  const [lon, lat] = coords;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+
+  const streetLine = [props.housenumber, props.street].filter(Boolean).join(" ").trim();
+  const name =
+    props.name?.trim() ||
+    streetLine ||
+    props.district ||
+    props.city ||
+    `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+
+  const parts = Array.from(
+    new Set(
+      [
+        name,
+        streetLine && streetLine !== name ? streetLine : "",
+        props.district || props.locality || "",
+        props.city || props.county || "",
+        props.state || "",
+        props.country || "",
+      ].filter(Boolean)
+    )
+  );
+
+  return {
+    id: `ph-${props.osm_type ?? "n"}-${props.osm_id ?? `${lat.toFixed(5)}-${lon.toFixed(5)}`}`,
+    name,
+    displayName: parts.join(", "),
+    lat,
+    lon,
+    spaceType: inferSpaceType(props.osm_key, props.osm_value),
+  };
+}
+
+export interface SearchLocationOptions {
+  bias?: { lat: number; lon: number };
+  signal?: AbortSignal;
+}
+
+export async function searchLocations(
+  query: string,
+  options?: SearchLocationOptions
+): Promise<PlaceSearchResult[]> {
   const trimmed = query.trim();
   if (!trimmed) return [];
 
-  try {
-    const encoded = encodeURIComponent(trimmed);
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?q=${encoded}&format=jsonv2&addressdetails=1&limit=6&accept-language=vi`
-    );
-    if (!res.ok) return [];
-
-    const data = (await res.json()) as NominatimPlace[];
-    if (!Array.isArray(data)) return [];
-    return data.slice(0, 6).map((item) => toPlaceResult(item));
-  } catch (error) {
-    console.error("Error searching locations:", error);
-    return [];
+  const coordMatch = trimmed.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if (coordMatch) {
+    const lat = Number(coordMatch[1]);
+    const lon = Number(coordMatch[2]);
+    if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+      return [await reverseGeocode(lat, lon)];
+    }
   }
+
+  const results: PlaceSearchResult[] = [];
+  const { bias, signal } = options ?? {};
+
+  try {
+    const photonParams = new URLSearchParams({ q: trimmed, limit: "8" });
+    if (bias) {
+      photonParams.set("lat", bias.lat.toFixed(5));
+      photonParams.set("lon", bias.lon.toFixed(5));
+    }
+    const res = await fetch(`https://photon.komoot.io/api/?${photonParams.toString()}`, { signal });
+    if (res.ok) {
+      const data = (await res.json()) as { features?: PhotonFeature[] };
+      if (Array.isArray(data.features)) {
+        for (const f of data.features) {
+          const item = fromPhotonFeature(f);
+          if (item) results.push(item);
+        }
+      }
+    }
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") return [];
+  }
+
+  if (results.length < 4) {
+    try {
+      const nomParams = new URLSearchParams({
+        q: trimmed,
+        format: "jsonv2",
+        addressdetails: "1",
+        limit: "8",
+        "accept-language": "vi",
+      });
+      if (bias) {
+        const d = 0.6;
+        nomParams.set(
+          "viewbox",
+          `${(bias.lon - d).toFixed(4)},${(bias.lat + d).toFixed(4)},${(bias.lon + d).toFixed(4)},${(bias.lat - d).toFixed(4)}`
+        );
+      }
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?${nomParams.toString()}`, {
+        signal,
+      });
+      if (res.ok) {
+        const data = (await res.json()) as NominatimPlace[];
+        if (Array.isArray(data)) {
+          for (const raw of data) {
+            const item = toPlaceResult(raw);
+            const isDuplicate = results.some(
+              (r) => Math.abs(r.lat - item.lat) < 0.0005 && Math.abs(r.lon - item.lon) < 0.0005
+            );
+            if (!isDuplicate) results.push(item);
+          }
+        }
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return [];
+    }
+  }
+
+  return results.slice(0, 8);
 }
 
 export async function reverseGeocode(lat: number, lon: number): Promise<PlaceSearchResult> {
