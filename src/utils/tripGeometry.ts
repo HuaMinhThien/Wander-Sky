@@ -69,7 +69,8 @@ export interface TripSchedule {
 export function computeTripSchedule(
   stops: TripStop[],
   departureTime: string,
-  transportMode: TransportMode
+  transportMode: TransportMode,
+  routeLegs?: LegSummary[]
 ): TripSchedule {
   const speed = TRANSPORT_SPEED_KMH[transportMode];
   const stopLabels: string[] = [];
@@ -77,6 +78,7 @@ export function computeTripSchedule(
   let cursorMinutes = parseClockMinutes(departureTime);
   let totalDistanceKm = 0;
   let totalTravelMinutes = 0;
+  const hasExactLegs = routeLegs?.length === Math.max(0, stops.length - 1);
 
   for (let i = 0; i < stops.length; i++) {
     const current = stops[i];
@@ -90,8 +92,15 @@ export function computeTripSchedule(
 
     const next = stops[i + 1];
     if (next) {
-      const distanceKm = haversineKm(current.lat, current.lon, next.lat, next.lon);
-      const travelMinutes = distanceKm === 0 ? 0 : Math.max(1, Math.round((distanceKm / speed) * 60));
+      const exactLeg = hasExactLegs ? routeLegs?.[i] : undefined;
+      const distanceKm = exactLeg
+        ? exactLeg.distanceKm
+        : haversineKm(current.lat, current.lon, next.lat, next.lon);
+      const travelMinutes = exactLeg
+        ? exactLeg.travelMinutes
+        : distanceKm === 0
+          ? 0
+          : Math.max(1, Math.round((distanceKm / speed) * 60));
       legs.push({ distanceKm, travelMinutes });
       totalDistanceKm += distanceKm;
       totalTravelMinutes += travelMinutes;

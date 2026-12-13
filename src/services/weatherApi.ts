@@ -1,5 +1,6 @@
-import type { PlaceSearchResult, SpaceType } from "@/types/trip";
+import type { PlaceSearchResult, SpaceType, TransportMode, TripStop } from "@/types/trip";
 import type { Location, WeatherResponse } from "@/types/weather";
+import type { LegSummary } from "@/utils/tripGeometry";
 
 interface NominatimPlace {
   place_id?: number;
@@ -142,6 +143,72 @@ export async function getWeather(
     return (await res.json()) as WeatherResponse;
   } catch (error) {
     console.error("Error fetching weather data:", error);
+    return null;
+  }
+}
+
+const OSRM_PROFILE: Record<TransportMode, string> = {
+  car: "driving",
+  motorbike: "driving",
+  bike: "cycling",
+  walk: "foot",
+};
+
+interface OsrmRouteResponse {
+  code?: string;
+  routes?: Array<{
+    geometry?: { coordinates?: Array<[number, number]> };
+    legs?: Array<{ distance?: number; duration?: number }>;
+  }>;
+}
+
+export interface RoadRouteResult {
+  path: [number, number][];
+  legs: LegSummary[];
+}
+
+export async function fetchRoadRoute(
+  stops: TripStop[],
+  mode: TransportMode,
+  signal?: AbortSignal
+): Promise<RoadRouteResult | null> {
+  if (stops.length < 2) return null;
+
+  const profile = OSRM_PROFILE[mode];
+  const coords = stops.map((s) => `${s.lon},${s.lat}`).join(";");
+  const url = `https://router.project-osrm.org/route/v1/${profile}/${coords}?overview=full&geometries=geojson`;
+
+  try {
+    const res = await fetch(url, { signal });
+    if (!res.ok) return null;
+
+    const data = (await res.json()) as OsrmRouteResponse;
+    const route = data.routes?.[0];
+    const rawCoords = route?.geometry?.coordinates;
+    const rawLegs = route?.legs;
+    if (
+      data.code !== "Ok" ||
+      !Array.isArray(rawCoords) ||
+      rawCoords.length < 2 ||
+      !Array.isArray(rawLegs) ||
+      rawLegs.length !== stops.length - 1
+    ) {
+      return null;
+    }
+
+    const path: [number, number][] = rawCoords.map(([lon, lat]) => [lat, lon]);
+    const legs: LegSummary[] = rawLegs.map((leg) => {
+      const distanceKm = (leg.distance ?? 0) / 1000;
+      const travelMinutes =
+        distanceKm === 0 ? 0 : Math.max(1, Math.round((leg.duration ?? 0) / 60));
+      return { distanceKm, travelMinutes };
+    });
+
+    return { path, legs };
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      return null;
+    }
     return null;
   }
 }
