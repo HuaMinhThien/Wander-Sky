@@ -1,13 +1,6 @@
 import type { SpaceType, TransportMode, TripStop } from "@/types/trip";
 import type { HourlyWeather } from "@/types/weather";
 
-const TRANSPORT_SPEED_KMH: Record<TransportMode, number> = {
-  car: 50,
-  motorbike: 35,
-  bike: 15,
-  walk: 5,
-};
-
 export const TRANSPORT_LABELS: Record<TransportMode, string> = {
   car: "Ô tô",
   motorbike: "Xe máy",
@@ -58,6 +51,33 @@ function formatClock(totalMinutes: number): string {
 export interface LegSummary {
   distanceKm: number;
   travelMinutes: number;
+  durationSeconds?: number;
+}
+
+function estimateTravelMinutes(
+  distanceKm: number,
+  mode: TransportMode,
+  osrmDurationSeconds?: number
+): number {
+  if (distanceKm <= 0) return 0;
+
+  if (mode === "walk") return Math.max(1, Math.round((distanceKm / 5) * 60));
+  if (mode === "bike") return Math.max(1, Math.round((distanceKm / 15) * 60));
+  if (mode === "motorbike") {
+    const speed = distanceKm <= 20 ? 32 : 42;
+    return Math.max(1, Math.round((distanceKm / speed) * 60));
+  }
+
+  if (osrmDurationSeconds && osrmDurationSeconds > 0) {
+    const osrmMinutes = osrmDurationSeconds / 60;
+    if (distanceKm <= 20) {
+      return Math.max(1, Math.round(Math.max(osrmMinutes * 1.4, (distanceKm / 30) * 60)));
+    }
+    return Math.max(1, Math.round(osrmMinutes * 1.15));
+  }
+
+  const fallbackSpeed = distanceKm <= 20 ? 30 : 55;
+  return Math.max(1, Math.round((distanceKm / fallbackSpeed) * 60));
 }
 
 export interface TripSchedule {
@@ -74,7 +94,6 @@ export function computeTripSchedule(
   transportMode: TransportMode,
   routeLegs?: LegSummary[]
 ): TripSchedule {
-  const speed = TRANSPORT_SPEED_KMH[transportMode];
   const stopLabels: string[] = [];
   const stopEtaMinutes: number[] = [];
   const legs: LegSummary[] = [];
@@ -100,11 +119,11 @@ export function computeTripSchedule(
       const distanceKm = exactLeg
         ? exactLeg.distanceKm
         : haversineKm(current.lat, current.lon, next.lat, next.lon);
-      const travelMinutes = exactLeg
-        ? exactLeg.travelMinutes
-        : distanceKm === 0
-          ? 0
-          : Math.max(1, Math.round((distanceKm / speed) * 60));
+      const travelMinutes = estimateTravelMinutes(
+        distanceKm,
+        transportMode,
+        exactLeg?.durationSeconds
+      );
       legs.push({ distanceKm, travelMinutes });
       totalDistanceKm += distanceKm;
       totalTravelMinutes += travelMinutes;

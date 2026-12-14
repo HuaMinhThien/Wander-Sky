@@ -153,7 +153,9 @@ export async function searchLocations(
       if (Array.isArray(data.features)) {
         for (const f of data.features) {
           const item = fromPhotonFeature(f);
-          if (item) results.push(item);
+          if (item && !results.some((r) => r.id === item.id)) {
+            results.push(item);
+          }
         }
       }
     }
@@ -325,9 +327,10 @@ export async function fetchRoadRoute(
     const path: [number, number][] = rawCoords.map(([lon, lat]) => [lat, lon]);
     const legs: LegSummary[] = rawLegs.map((leg) => {
       const distanceKm = (leg.distance ?? 0) / 1000;
+      const durationSeconds = leg.duration ?? 0;
       const travelMinutes =
-        distanceKm === 0 ? 0 : Math.max(1, Math.round((leg.duration ?? 0) / 60));
-      return { distanceKm, travelMinutes };
+        distanceKm === 0 ? 0 : Math.max(1, Math.round(durationSeconds / 60));
+      return { distanceKm, travelMinutes, durationSeconds };
     });
 
     return { path, legs };
