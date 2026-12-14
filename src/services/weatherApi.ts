@@ -1,6 +1,47 @@
-import type { PlaceSearchResult, SpaceType, TransportMode, TripStop } from "@/types/trip";
+import type { PlaceSearchResult, SpaceType, TripStop } from "@/types/trip";
 import type { Location, WeatherResponse } from "@/types/weather";
 import type { LegSummary } from "@/utils/tripGeometry";
+
+interface CacheEntry<T> {
+  value: T;
+  expiresAt: number;
+}
+
+const MAX_CACHE_ENTRIES = 80;
+const FIVE_MINUTES_MS = 5 * 60_000;
+const searchCache = new Map<string, CacheEntry<PlaceSearchResult[]>>();
+const reverseCache = new Map<string, CacheEntry<PlaceSearchResult>>();
+const coordsCache = new Map<string, CacheEntry<Location>>();
+const weatherCache = new Map<string, CacheEntry<WeatherResponse>>();
+const routeCache = new Map<string, CacheEntry<RoadRouteResult>>();
+const weatherInFlight = new Map<string, Promise<WeatherResponse | null>>();
+
+function getCached<T>(cache: Map<string, CacheEntry<T>>, key: string): T | undefined {
+  const hit = cache.get(key);
+  if (!hit) return undefined;
+  if (Date.now() > hit.expiresAt) {
+    cache.delete(key);
+    return undefined;
+  }
+  return hit.value;
+}
+
+function setCached<T>(
+  cache: Map<string, CacheEntry<T>>,
+  key: string,
+  value: T,
+  ttlMs = FIVE_MINUTES_MS
+): void {
+  if (cache.size >= MAX_CACHE_ENTRIES) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(key, { value, expiresAt: Date.now() + ttlMs });
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "AbortError";
+}
 
 interface NominatimPlace {
   place_id?: number;
@@ -138,8 +179,13 @@ export async function searchLocations(
     }
   }
 
-  const results: PlaceSearchResult[] = [];
   const { bias, signal } = options ?? {};
+  const cacheKey = `${trimmed.toLowerCase()}@${bias ? `${bias.lat.toFixed(1)},${bias.lon.toFixed(1)}` : ""}`;
+  const cached = getCached(searchCache, cacheKey);
+  if (cached) return cached;
+
+  const results: PlaceSearchResult[] = [];
+  let aborted = false;
 
   try {
     const photonParams = new URLSearchParams({ q: trimmed, limit: "8" });
@@ -160,10 +206,10 @@ export async function searchLocations(
       }
     }
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") return [];
+    if (isAbortError(error)) return [];
   }
 
-  if (results.length < 4) {
+  if (results.length < 4 && !signal?.aborted) {
     try {
       const nomParams = new URLSearchParams({
         q: trimmed,
@@ -188,21 +234,30 @@ export async function searchLocations(
           for (const raw of data) {
             const item = toPlaceResult(raw);
             const isDuplicate = results.some(
-              (r) => Math.abs(r.lat - item.lat) < 0.0005 && Math.abs(r.lon - item.lon) < 0.0005
+              (r) =>
+                r.id === item.id ||
+                (Math.abs(r.lat - item.lat) < 0.0005 && Math.abs(r.lon - item.lon) < 0.0005)
             );
             if (!isDuplicate) results.push(item);
           }
         }
       }
     } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return [];
+      if (isAbortError(error)) aborted = true;
     }
   }
 
-  return results.slice(0, 8);
+  if (aborted) return [];
+  const sliced = results.slice(0, 8);
+  if (sliced.length > 0) setCached(searchCache, cacheKey, sliced);
+  return sliced;
 }
 
 export async function reverseGeocode(lat: number, lon: number): Promise<PlaceSearchResult> {
+  const key = `${lat.toFixed(4)},${lon.toFixed(4)}`;
+  const cached = getCached(reverseCache, key);
+  if (cached) return cached;
+
   const fallbackName = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
   const fallbackResult: PlaceSearchResult = {
     id: `${lat.toFixed(5)}-${lon.toFixed(5)}`,
@@ -220,13 +275,21 @@ export async function reverseGeocode(lat: number, lon: number): Promise<PlaceSea
     if (!res.ok) return fallbackResult;
 
     const data = (await res.json()) as NominatimPlace;
-    return toPlaceResult({ ...data, lat: String(lat), lon: String(lon) }, lat, lon);
+    const result = toPlaceResult({ ...data, lat: String(lat), lon: String(lon) }, lat, lon);
+    setCached(reverseCache, key, result);
+    return result;
   } catch {
     return fallbackResult;
   }
 }
 
 export async function getLocationCoords(query: string): Promise<Location | null> {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return null;
+
+  const cached = getCached(coordsCache, normalized);
+  if (cached) return cached;
+
   try {
     const encoded = encodeURIComponent(query.trim());
     const res = await fetch(
@@ -235,7 +298,9 @@ export async function getLocationCoords(query: string): Promise<Location | null>
     if (!res.ok) return null;
 
     const data: Location[] = await res.json();
-    return data.length > 0 ? (data[0] ?? null) : null;
+    const first = data[0] ?? null;
+    if (first) setCached(coordsCache, normalized, first);
+    return first;
   } catch (error) {
     console.error("Error fetching location data:", error);
     return null;
@@ -247,40 +312,56 @@ export async function getWeather(
   lon: string,
   signal?: AbortSignal
 ): Promise<WeatherResponse | null> {
-  try {
-    const params = new URLSearchParams({
-      latitude: lat,
-      longitude: lon,
-      current:
-        "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,wind_speed_10m,weather_code",
-      hourly: "temperature_2m,weather_code,relative_humidity_2m,precipitation_probability",
-      daily:
-        "weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,precipitation_sum,wind_speed_10m_max",
-      timezone: "Asia/Bangkok",
-    });
+  const numLat = Number(lat);
+  const numLon = Number(lon);
+  const key =
+    Number.isFinite(numLat) && Number.isFinite(numLon)
+      ? `${numLat.toFixed(3)},${numLon.toFixed(3)}`
+      : `${lat},${lon}`;
 
-    const res = await fetch(
-      `https://api.open-meteo.com/v1/forecast?${params.toString()}`,
-      { signal }
-    );
-    if (!res.ok) return null;
+  const cached = getCached(weatherCache, key);
+  if (cached) return cached;
 
-    return (await res.json()) as WeatherResponse;
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") {
-      return null;
-    }
-    console.error("Error fetching weather data:", error);
-    return null;
+  if (!signal) {
+    const pending = weatherInFlight.get(key);
+    if (pending) return pending;
   }
-}
 
-const OSRM_PROFILE: Record<TransportMode, string> = {
-  car: "driving",
-  motorbike: "driving",
-  bike: "cycling",
-  walk: "foot",
-};
+  const run = async (): Promise<WeatherResponse | null> => {
+    try {
+      const params = new URLSearchParams({
+        latitude: lat,
+        longitude: lon,
+        current:
+          "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,wind_speed_10m,weather_code",
+        hourly: "temperature_2m,weather_code,relative_humidity_2m,precipitation_probability",
+        daily:
+          "weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,precipitation_sum,wind_speed_10m_max",
+        timezone: "Asia/Bangkok",
+      });
+
+      const res = await fetch(
+        `https://api.open-meteo.com/v1/forecast?${params.toString()}`,
+        { signal }
+      );
+      if (!res.ok) return null;
+
+      const data = (await res.json()) as WeatherResponse;
+      setCached(weatherCache, key, data);
+      return data;
+    } catch (error) {
+      if (isAbortError(error)) return null;
+      console.error("Error fetching weather data:", error);
+      return null;
+    } finally {
+      weatherInFlight.delete(key);
+    }
+  };
+
+  const promise = run();
+  if (!signal) weatherInFlight.set(key, promise);
+  return promise;
+}
 
 interface OsrmRouteResponse {
   code?: string;
@@ -297,14 +378,15 @@ export interface RoadRouteResult {
 
 export async function fetchRoadRoute(
   stops: TripStop[],
-  mode: TransportMode,
   signal?: AbortSignal
 ): Promise<RoadRouteResult | null> {
   if (stops.length < 2) return null;
 
-  const profile = OSRM_PROFILE[mode];
-  const coords = stops.map((s) => `${s.lon},${s.lat}`).join(";");
-  const url = `https://router.project-osrm.org/route/v1/${profile}/${coords}?overview=full&geometries=geojson`;
+  const coords = stops.map((s) => `${s.lon.toFixed(5)},${s.lat.toFixed(5)}`).join(";");
+  const cached = getCached(routeCache, coords);
+  if (cached) return cached;
+
+  const url = `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`;
 
   try {
     const res = await fetch(url, { signal });
@@ -333,11 +415,11 @@ export async function fetchRoadRoute(
       return { distanceKm, travelMinutes, durationSeconds };
     });
 
-    return { path, legs };
+    const result = { path, legs };
+    setCached(routeCache, coords, result, 10 * 60_000);
+    return result;
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") {
-      return null;
-    }
+    if (isAbortError(error)) return null;
     return null;
   }
 }

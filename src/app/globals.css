@@ -25,23 +25,22 @@ body::after {
     border-radius: 50%;
     pointer-events: none;
     z-index: -1;
-    filter: blur(100px);
 }
 
 body::before {
-    top: -300px;
-    left: -260px;
-    width: 760px;
-    height: 760px;
-    background: rgba(125, 95, 255, 0.32);
+    top: -380px;
+    left: -340px;
+    width: 960px;
+    height: 960px;
+    background: radial-gradient(circle, rgba(125, 95, 255, 0.32) 0%, rgba(125, 95, 255, 0.1) 42%, transparent 72%);
 }
 
 body::after {
-    top: 420px;
-    right: -200px;
-    width: 640px;
-    height: 640px;
-    background: rgba(56, 189, 248, 0.16);
+    top: 340px;
+    right: -280px;
+    width: 840px;
+    height: 840px;
+    background: radial-gradient(circle, rgba(56, 189, 248, 0.16) 0%, rgba(56, 189, 248, 0.05) 42%, transparent 72%);
 }
 
 header {

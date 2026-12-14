@@ -18,7 +18,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Header } from "@/components/Header";
 import { fetchRoadRoute, getWeather, type RoadRouteResult } from "@/services/weatherApi";
 import type { PlaceSearchResult, TransportMode, Trip, TripStop, TripType } from "@/types/trip";
@@ -184,7 +184,7 @@ interface SortableStopCardProps {
   onRemove: (id: string) => void;
 }
 
-function SortableStopCard({
+const SortableStopCard = memo(function SortableStopCard({
   stop,
   index,
   timeLabel,
@@ -311,7 +311,7 @@ function SortableStopCard({
       </div>
     </div>
   );
-}
+});
 
 export function TripPlanner() {
   const [trip, setTrip] = useState<Trip>(() => createEmptyTrip());
@@ -397,7 +397,7 @@ export function TripPlanner() {
     }
   };
 
-  const handleAddStop = (place: PlaceSearchResult) => {
+  const handleAddStop = useCallback((place: PlaceSearchResult) => {
     const newStop: TripStop = {
       id: `${place.id}-${crypto.randomUUID().slice(0, 6)}`,
       name: place.name,
@@ -408,7 +408,39 @@ export function TripPlanner() {
       spaceType: place.spaceType,
     };
     setTrip((prev) => ({ ...prev, stops: [...prev.stops, newStop] }));
-  };
+  }, []);
+
+  const handleChangeStay = useCallback((id: string, stayMinutes: number) => {
+    setTrip((prev) => ({
+      ...prev,
+      stops: prev.stops.map((s) => (s.id === id ? { ...s, stayMinutes } : s)),
+    }));
+  }, []);
+
+  const handleToggleSpace = useCallback((id: string) => {
+    setTrip((prev) => ({
+      ...prev,
+      stops: prev.stops.map((s) =>
+        s.id === id
+          ? { ...s, spaceType: s.spaceType === "indoor" ? "outdoor" : "indoor" }
+          : s
+      ),
+    }));
+  }, []);
+
+  const handleSwitchIndoor = useCallback((id: string) => {
+    setTrip((prev) => ({
+      ...prev,
+      stops: prev.stops.map((s) => (s.id === id ? { ...s, spaceType: "indoor" } : s)),
+    }));
+  }, []);
+
+  const handleRemoveStop = useCallback((id: string) => {
+    setTrip((prev) => ({
+      ...prev,
+      stops: prev.stops.filter((s) => s.id !== id),
+    }));
+  }, []);
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
@@ -423,9 +455,8 @@ export function TripPlanner() {
   };
 
   const routeKey = useMemo(
-    () =>
-      `${trip.transportMode}:${trip.stops.map((s) => `${s.lat.toFixed(5)},${s.lon.toFixed(5)}`).join(";")}`,
-    [trip.stops, trip.transportMode]
+    () => trip.stops.map((s) => `${s.lat.toFixed(5)},${s.lon.toFixed(5)}`).join(";"),
+    [trip.stops]
   );
 
   useEffect(() => {
@@ -435,14 +466,14 @@ export function TripPlanner() {
     }
 
     const controller = new AbortController();
-    fetchRoadRoute(trip.stops, trip.transportMode, controller.signal).then((data) => {
+    fetchRoadRoute(trip.stops, controller.signal).then((data) => {
       if (!controller.signal.aborted) {
         setRoadRoute(data ? { key: routeKey, data } : null);
       }
     });
 
     return () => controller.abort();
-  }, [routeKey, trip.stops, trip.transportMode]);
+  }, [routeKey, trip.stops]);
 
   useEffect(() => {
     for (const stop of trip.stops) {
@@ -667,41 +698,10 @@ export function TripPlanner() {
                             index={idx}
                             timeLabel={schedule.stopLabels[idx] ?? ""}
                             weatherSlice={weatherSlice}
-                            onChangeStay={(id, stayMinutes) =>
-                              setTrip((prev) => ({
-                                ...prev,
-                                stops: prev.stops.map((s) =>
-                                  s.id === id ? { ...s, stayMinutes } : s
-                                ),
-                              }))
-                            }
-                            onToggleSpace={(id) =>
-                              setTrip((prev) => ({
-                                ...prev,
-                                stops: prev.stops.map((s) =>
-                                  s.id === id
-                                    ? {
-                                        ...s,
-                                        spaceType: s.spaceType === "indoor" ? "outdoor" : "indoor",
-                                      }
-                                    : s
-                                ),
-                              }))
-                            }
-                            onSwitchIndoor={(id) =>
-                              setTrip((prev) => ({
-                                ...prev,
-                                stops: prev.stops.map((s) =>
-                                  s.id === id ? { ...s, spaceType: "indoor" } : s
-                                ),
-                              }))
-                            }
-                            onRemove={(id) =>
-                              setTrip((prev) => ({
-                                ...prev,
-                                stops: prev.stops.filter((s) => s.id !== id),
-                              }))
-                            }
+                            onChangeStay={handleChangeStay}
+                            onToggleSpace={handleToggleSpace}
+                            onSwitchIndoor={handleSwitchIndoor}
+                            onRemove={handleRemoveStop}
                           />
 
                           {leg && (
