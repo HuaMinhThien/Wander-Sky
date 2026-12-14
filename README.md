@@ -58,11 +58,7 @@ const startIndex = (dayOffset * 24) + currentHour;
 
 
 ### Phát triển tiếp theo
-[ ] Tích hợp tính năng tự động phát hiện vị trí (Geolocation).
 
-[ ] Thêm hiệu ứng chuyển động mượt mà khi thay đổi giữa các ngày trong tuần.
-
-[ ] Lưu trữ địa điểm tìm kiếm cuối cùng vào localStorage.
 
 
 ## Tác giả
