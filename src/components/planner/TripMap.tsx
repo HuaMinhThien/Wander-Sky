@@ -19,7 +19,9 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef }: TripMap
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const searchOverlayRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
-  const layerGroupRef = useRef<L.LayerGroup | null>(null);
+  const markersLayerRef = useRef<L.LayerGroup | null>(null);
+  const routeLayerRef = useRef<L.LayerGroup | null>(null);
+  const searchAbortRef = useRef<AbortController | null>(null);
   const onAddStopRef = useRef(onAddStop);
   onAddStopRef.current = onAddStop;
 
@@ -51,9 +53,11 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef }: TripMap
       maxZoom: 19,
     }).addTo(map);
 
-    const group = L.layerGroup().addTo(map);
+    const routeGroup = L.layerGroup().addTo(map);
+    const markersGroup = L.layerGroup().addTo(map);
     mapInstanceRef.current = map;
-    layerGroupRef.current = group;
+    routeLayerRef.current = routeGroup;
+    markersLayerRef.current = markersGroup;
 
     const rafId = window.requestAnimationFrame(() => map.invalidateSize());
 
@@ -79,9 +83,11 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef }: TripMap
     return () => {
       window.cancelAnimationFrame(rafId);
       isMountedRef.current = false;
+      searchAbortRef.current?.abort();
       map.remove();
       mapInstanceRef.current = null;
-      layerGroupRef.current = null;
+      routeLayerRef.current = null;
+      markersLayerRef.current = null;
     };
   }, []);
 
@@ -106,23 +112,10 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef }: TripMap
 
   useEffect(() => {
     const map = mapInstanceRef.current;
-    const group = layerGroupRef.current;
+    const group = markersLayerRef.current;
     if (!map || !group) return;
 
     group.clearLayers();
-
-    if (stops.length >= 2) {
-      const path =
-        routePath && routePath.length >= 2
-          ? routePath
-          : stops.map((s) => [s.lat, s.lon] as [number, number]);
-      L.polyline(path, {
-        color: "#38bdf8",
-        weight: 4,
-        opacity: 0.92,
-        lineJoin: "round",
-      }).addTo(group);
-    }
 
     stops.forEach((stop, index) => {
       const icon = L.divIcon({
@@ -154,6 +147,26 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef }: TripMap
         map.fitBounds(bounds, { padding: [56, 56], maxZoom: 14, animate: true });
       }
     }
+  }, [stops]);
+
+  useEffect(() => {
+    const group = routeLayerRef.current;
+    if (!group) return;
+
+    group.clearLayers();
+
+    if (stops.length >= 2) {
+      const path =
+        routePath && routePath.length >= 2
+          ? routePath
+          : stops.map((s) => [s.lat, s.lon] as [number, number]);
+      L.polyline(path, {
+        color: "#38bdf8",
+        weight: 4,
+        opacity: 0.92,
+        lineJoin: "round",
+      }).addTo(group);
+    }
   }, [stops, routePath]);
 
   const getMapBias = () => {
@@ -164,6 +177,7 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef }: TripMap
   useEffect(() => {
     const trimmed = query.trim();
     if (trimmed.length < 2) {
+      searchAbortRef.current?.abort();
       setResults([]);
       setIsSearching(false);
       setIsDropdownOpen(false);
@@ -172,6 +186,8 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef }: TripMap
 
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
+      searchAbortRef.current?.abort();
+      searchAbortRef.current = controller;
       setIsDropdownOpen(true);
       setIsSearching(true);
       try {
@@ -181,12 +197,11 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef }: TripMap
         });
         if (!controller.signal.aborted) {
           setResults(items);
-          setIsDropdownOpen(true);
         }
       } finally {
         if (!controller.signal.aborted) setIsSearching(false);
       }
-    }, 300);
+    }, 180);
 
     return () => {
       controller.abort();
@@ -198,14 +213,21 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef }: TripMap
     e.preventDefault();
     const trimmed = query.trim();
     if (!trimmed) return;
+    searchAbortRef.current?.abort();
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
     setIsDropdownOpen(true);
     setIsSearching(true);
     try {
-      const items = await searchLocations(trimmed, { bias: getMapBias() });
-      setResults(items);
-      setIsDropdownOpen(true);
+      const items = await searchLocations(trimmed, {
+        bias: getMapBias(),
+        signal: controller.signal,
+      });
+      if (!controller.signal.aborted) {
+        setResults(items);
+      }
     } finally {
-      setIsSearching(false);
+      if (!controller.signal.aborted) setIsSearching(false);
     }
   };
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getLocationCoords, getWeather, reverseGeocode } from "@/services/weatherApi";
 import type { FavouriteLocation, Location, WeatherResponse } from "@/types/weather";
 import { CurrentWeatherCard } from "./CurrentWeatherCard";
@@ -133,7 +133,7 @@ export function WeatherApp() {
     persistFavourites(next);
   };
 
-  const heroCurrent = (() => {
+  const heroCurrent = useMemo(() => {
     if (!weather) return null;
     if (selectedDayIndex === 0) return weather.current;
 
@@ -161,7 +161,7 @@ export function WeatherApp() {
       precipitation: daily.precipitation_sum?.[selectedDayIndex] ?? 0,
       weather_code: daily.weather_code[selectedDayIndex] ?? 0,
     };
-  })();
+  }, [weather, selectedDayIndex]);
 
   return (
     <>

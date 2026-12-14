@@ -365,17 +365,21 @@ function drawRainLayer(
     const norm = Math.hypot(d.vx, d.vy) || 1;
     const dx = (d.vx / norm) * d.length;
     const dy = (d.vy / norm) * d.length;
+    const midX = d.x - dx * 0.45;
+    const midY = d.y - dy * 0.45;
     const tailX = d.x - dx;
     const tailY = d.y - dy;
 
-    const grad = ctx.createLinearGradient(tailX, tailY, d.x, d.y);
-    grad.addColorStop(0, `rgba(${tipColor}, 0)`);
-    grad.addColorStop(1, `rgba(${tipColor}, ${d.alpha})`);
-
-    ctx.strokeStyle = grad;
     ctx.lineWidth = d.width;
+    ctx.strokeStyle = `rgba(${tipColor}, ${(d.alpha * 0.35).toFixed(2)})`;
     ctx.beginPath();
     ctx.moveTo(tailX, tailY);
+    ctx.lineTo(midX, midY);
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(${tipColor}, ${d.alpha.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.moveTo(midX, midY);
     ctx.lineTo(d.x, d.y);
     ctx.stroke();
   }
@@ -429,7 +433,7 @@ export function startWeatherCanvas(
     const rect = canvas.getBoundingClientRect();
     width = rect.width || canvas.parentElement?.clientWidth || 600;
     height = rect.height || canvas.parentElement?.clientHeight || 240;
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     canvas.width = Math.max(1, Math.round(width * dpr));
     canvas.height = Math.max(1, Math.round(height * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -584,6 +588,7 @@ export function startWeatherCanvas(
   let doubleFlashDelay = 0;
 
   let rafId = 0;
+  let isVisible = true;
   let lastTime = performance.now();
   let elapsed = 0;
 
@@ -626,15 +631,12 @@ export function startWeatherCanvas(
             const twinkle = 0.4 + 0.6 * Math.sin(elapsed * d.speed + d.phase);
             const alpha = Math.max(0.1, d.alpha * twinkle);
 
-            const halo = ctx.createRadialGradient(d.x, d.y, 0, d.x, d.y, d.radius * 3);
-            halo.addColorStop(0, `rgba(255, 244, 200, ${alpha * 0.45})`);
-            halo.addColorStop(1, "rgba(255, 214, 120, 0)");
-            ctx.fillStyle = halo;
+            ctx.fillStyle = `rgba(255, 240, 190, ${(alpha * 0.18).toFixed(2)})`;
             ctx.beginPath();
-            ctx.arc(d.x, d.y, d.radius * 3, 0, Math.PI * 2);
+            ctx.arc(d.x, d.y, d.radius * 2.4, 0, Math.PI * 2);
             ctx.fill();
 
-            ctx.fillStyle = `rgba(255, 248, 220, ${alpha})`;
+            ctx.fillStyle = `rgba(255, 248, 220, ${alpha.toFixed(2)})`;
             ctx.beginPath();
             ctx.arc(d.x, d.y, d.radius * 0.65, 0, Math.PI * 2);
             ctx.fill();
@@ -751,12 +753,9 @@ export function startWeatherCanvas(
           const x = f.baseX + Math.sin(elapsed * f.swayFreq + f.phase) * f.swayAmp;
 
           if (f.near) {
-            const halo = ctx.createRadialGradient(x, f.y, f.radius * 0.35, x, f.y, f.radius * 1.9);
-            halo.addColorStop(0, "rgba(255, 255, 255, 0.42)");
-            halo.addColorStop(1, "rgba(255, 255, 255, 0)");
-            ctx.fillStyle = halo;
+            ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
             ctx.beginPath();
-            ctx.arc(x, f.y, f.radius * 1.9, 0, Math.PI * 2);
+            ctx.arc(x, f.y, f.radius * 1.5, 0, Math.PI * 2);
             ctx.fill();
 
             ctx.fillStyle = `rgba(255, 255, 255, ${f.alpha})`;
@@ -774,13 +773,42 @@ export function startWeatherCanvas(
       }
     }
 
-    rafId = requestAnimationFrame(render);
+    if (isVisible && !document.hidden) {
+      rafId = requestAnimationFrame(render);
+    } else {
+      rafId = 0;
+    }
   };
 
-  rafId = requestAnimationFrame(render);
+  const syncLoop = () => {
+    const active = isVisible && !document.hidden;
+    if (active && !rafId) {
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(render);
+    } else if (!active && rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  };
+
+  const intersectionObserver = new IntersectionObserver(
+    (entries) => {
+      isVisible = entries[0]?.isIntersecting ?? true;
+      syncLoop();
+    },
+    { threshold: 0.01 }
+  );
+  intersectionObserver.observe(canvas);
+  document.addEventListener("visibilitychange", syncLoop);
+
+  if (!document.hidden) {
+    rafId = requestAnimationFrame(render);
+  }
 
   return () => {
-    cancelAnimationFrame(rafId);
+    if (rafId) cancelAnimationFrame(rafId);
     resizeObserver.disconnect();
+    intersectionObserver.disconnect();
+    document.removeEventListener("visibilitychange", syncLoop);
   };
 }
