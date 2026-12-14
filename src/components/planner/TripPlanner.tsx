@@ -20,14 +20,18 @@ import { CSS } from "@dnd-kit/utilities";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Header } from "@/components/Header";
-import { fetchRoadRoute, type RoadRouteResult } from "@/services/weatherApi";
+import { fetchRoadRoute, getWeather, type RoadRouteResult } from "@/services/weatherApi";
 import type { PlaceSearchResult, TransportMode, Trip, TripStop, TripType } from "@/types/trip";
+import type { WeatherResponse } from "@/types/weather";
 import {
   TRANSPORT_LABELS,
   computeTripSchedule,
   formatDistance,
   formatDuration,
+  sliceStopWeather,
+  type StopWeatherSlice,
 } from "@/utils/tripGeometry";
+import { getWeatherIcon } from "@/utils/weatherStatus";
 
 const TripMap = dynamic(() => import("./TripMap").then((m) => m.TripMap), {
   ssr: false,
@@ -165,12 +169,18 @@ function TransportIcon({ mode }: { mode: TransportMode }) {
   );
 }
 
+function coordKey(lat: number, lon: number): string {
+  return `${lat.toFixed(4)},${lon.toFixed(4)}`;
+}
+
 interface SortableStopCardProps {
   stop: TripStop;
   index: number;
   timeLabel: string;
+  weatherSlice: StopWeatherSlice | null;
   onChangeStay: (id: string, minutes: number) => void;
   onToggleSpace: (id: string) => void;
+  onSwitchIndoor: (id: string) => void;
   onRemove: (id: string) => void;
 }
 
@@ -178,8 +188,10 @@ function SortableStopCard({
   stop,
   index,
   timeLabel,
+  weatherSlice,
   onChangeStay,
   onToggleSpace,
+  onSwitchIndoor,
   onRemove,
 }: SortableStopCardProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -255,7 +267,47 @@ function SortableStopCard({
           >
             {stop.spaceType === "indoor" ? "Trong nhà" : "Ngoài trời"}
           </button>
+          {weatherSlice?.status === "ok" &&
+            weatherSlice.weatherCode !== undefined &&
+            weatherSlice.temperature !== undefined && (
+              <span className="stop-weather-badge" title="Dự báo thời tiết tại giờ đến">
+                <img
+                  src={getWeatherIcon(weatherSlice.weatherCode)}
+                  alt=""
+                  width={16}
+                  height={16}
+                  aria-hidden="true"
+                />
+                <span>{Math.round(weatherSlice.temperature)}°C</span>
+                {weatherSlice.precipitationProbability !== undefined && (
+                  <span className="stop-weather-rain">
+                    · {weatherSlice.precipitationProbability}%
+                  </span>
+                )}
+              </span>
+            )}
+          {weatherSlice?.status === "out-of-range" && (
+            <span className="stop-weather-note">Ngoài phạm vi dự báo 7 ngày</span>
+          )}
         </div>
+
+        {weatherSlice?.alert && (
+          <div className="stop-weather-alert" role="status">
+            <span>
+              ⚠ {weatherSlice.alert.reason}
+              {weatherSlice.alert.suggestedHour
+                ? ` · Gợi ý: thử khung ${weatherSlice.alert.suggestedHour}`
+                : ""}
+            </span>
+            <button
+              type="button"
+              className="stop-alert-btn"
+              onClick={() => onSwitchIndoor(stop.id)}
+            >
+              Đổi sang Trong nhà
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -268,9 +320,11 @@ export function TripPlanner() {
   const [saveFeedback, setSaveFeedback] = useState(false);
   const [storageError, setStorageError] = useState<string | null>(null);
   const [roadRoute, setRoadRoute] = useState<{ key: string; data: RoadRouteResult } | null>(null);
+  const [weatherCache, setWeatherCache] = useState<Record<string, WeatherResponse | null>>({});
 
   const savedMenuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const fetchedWeatherKeysRef = useRef<Set<string>>(new Set());
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -389,6 +443,18 @@ export function TripPlanner() {
 
     return () => controller.abort();
   }, [routeKey, trip.stops, trip.transportMode]);
+
+  useEffect(() => {
+    for (const stop of trip.stops) {
+      const key = coordKey(stop.lat, stop.lon);
+      if (fetchedWeatherKeysRef.current.has(key)) continue;
+      fetchedWeatherKeysRef.current.add(key);
+
+      getWeather(String(stop.lat), String(stop.lon)).then((data) => {
+        setWeatherCache((prev) => ({ ...prev, [key]: data }));
+      });
+    }
+  }, [trip.stops]);
 
   const activeRoadRoute = roadRoute?.key === routeKey ? roadRoute.data : null;
 
@@ -587,12 +653,20 @@ export function TripPlanner() {
                   >
                     {trip.stops.map((stop, idx) => {
                       const leg = schedule.legs[idx];
+                      const weather = weatherCache[coordKey(stop.lat, stop.lon)];
+                      const weatherSlice = sliceStopWeather(
+                        weather?.hourly,
+                        trip.date,
+                        schedule.stopEtaMinutes[idx] ?? 0,
+                        stop.spaceType
+                      );
                       return (
                         <div key={stop.id} className="timeline-node">
                           <SortableStopCard
                             stop={stop}
                             index={idx}
                             timeLabel={schedule.stopLabels[idx] ?? ""}
+                            weatherSlice={weatherSlice}
                             onChangeStay={(id, stayMinutes) =>
                               setTrip((prev) => ({
                                 ...prev,
@@ -611,6 +685,14 @@ export function TripPlanner() {
                                         spaceType: s.spaceType === "indoor" ? "outdoor" : "indoor",
                                       }
                                     : s
+                                ),
+                              }))
+                            }
+                            onSwitchIndoor={(id) =>
+                              setTrip((prev) => ({
+                                ...prev,
+                                stops: prev.stops.map((s) =>
+                                  s.id === id ? { ...s, spaceType: "indoor" } : s
                                 ),
                               }))
                             }

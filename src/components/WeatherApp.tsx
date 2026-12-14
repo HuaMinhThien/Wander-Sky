@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getLocationCoords, getWeather } from "@/services/weatherApi";
+import { getLocationCoords, getWeather, reverseGeocode } from "@/services/weatherApi";
 import type { FavouriteLocation, Location, WeatherResponse } from "@/types/weather";
 import { CurrentWeatherCard } from "./CurrentWeatherCard";
 import { DailyForecast } from "./DailyForecast";
@@ -58,6 +58,45 @@ export function WeatherApp() {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleUseCurrentLocation = () => {
+    if (!navigator.geolocation) {
+      alert("Trình duyệt không hỗ trợ định vị.");
+      return;
+    }
+
+    setIsLoading(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const { latitude: lat, longitude: lon } = pos.coords;
+          const [place, weatherData] = await Promise.all([
+            reverseGeocode(lat, lon),
+            getWeather(String(lat), String(lon)),
+          ]);
+
+          if (!weatherData) {
+            alert("Không thể tải dữ liệu thời tiết. Vui lòng thử lại.");
+            return;
+          }
+
+          setLocation({
+            name: place.name,
+            lat: String(lat),
+            lon: String(lon),
+          });
+          setWeather(weatherData);
+          setSelectedDayIndex(0);
+        } finally {
+          setIsLoading(false);
+        }
+      },
+      () => {
+        setIsLoading(false);
+        alert("Không thể lấy vị trí hiện tại. Vui lòng kiểm tra quyền truy cập vị trí.");
+      }
+    );
   };
 
   const handleSelectFavourite = async (fav: FavouriteLocation) => {
@@ -131,7 +170,11 @@ export function WeatherApp() {
       <main>
         <h1 id="title">Hôm nay bầu trời thế nào?</h1>
 
-        <SearchBar onSearch={handleSearch} isLoading={isLoading} />
+        <SearchBar
+          onSearch={handleSearch}
+          onUseCurrentLocation={handleUseCurrentLocation}
+          isLoading={isLoading}
+        />
 
         <FavouriteList
           favourites={favourites}

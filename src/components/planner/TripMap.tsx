@@ -226,6 +226,40 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef }: TripMap
     );
   };
 
+  const handleAddCurrentLocation = () => {
+    if (isAddingPin) return;
+    if (!navigator.geolocation) {
+      alert("Trình duyệt không hỗ trợ định vị.");
+      return;
+    }
+
+    const requestId = ++pinRequestIdRef.current;
+    setIsAddingPin(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const { latitude: lat, longitude: lon } = pos.coords;
+          if (!isMountedRef.current || pinRequestIdRef.current !== requestId) return;
+          mapInstanceRef.current?.setView([lat, lon], 15, { animate: true });
+          const place = await reverseGeocode(lat, lon);
+          if (!isMountedRef.current || pinRequestIdRef.current !== requestId) return;
+          onAddStopRef.current(place);
+          setIsDropdownOpen(false);
+        } finally {
+          if (isMountedRef.current && pinRequestIdRef.current === requestId) {
+            setIsAddingPin(false);
+          }
+        }
+      },
+      () => {
+        if (isMountedRef.current && pinRequestIdRef.current === requestId) {
+          setIsAddingPin(false);
+        }
+        alert("Không thể lấy vị trí hiện tại. Vui lòng kiểm tra quyền truy cập vị trí.");
+      }
+    );
+  };
+
   return (
     <div className="map-stage">
       <div ref={mapContainerRef} className="map-canvas" />
@@ -258,6 +292,38 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef }: TripMap
             placeholder="Tìm kiếm địa điểm hoặc địa chỉ..."
             aria-label="Tìm kiếm địa điểm trên bản đồ"
           />
+          <button
+            type="button"
+            className="map-search-clear"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: "#7dd3fc",
+              opacity: isAddingPin ? 0.5 : 1,
+              cursor: isAddingPin ? "not-allowed" : "pointer",
+            }}
+            disabled={isAddingPin}
+            aria-label="Thêm vị trí đang đứng"
+            title="Thêm vị trí đang đứng"
+            onClick={handleAddCurrentLocation}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="3" />
+              <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+              <circle cx="12" cy="12" r="7" />
+            </svg>
+          </button>
           {query && (
             <button
               type="button"

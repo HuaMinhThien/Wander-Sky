@@ -40,6 +40,7 @@ export interface HourlyWeather {
   temperature_2m: number[];
   weather_code: number[];
   relative_humidity_2m?: number[];
+  precipitation_probability?: number[];
 }
 
 export interface DailyWeather {
