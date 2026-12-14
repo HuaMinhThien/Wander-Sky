@@ -470,6 +470,64 @@
   color: #7dd3fc;
 }
 
+.stop-weather-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.stop-weather-rain {
+  color: #7dd3fc;
+}
+
+.stop-weather-note {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.55);
+  font-style: italic;
+}
+
+.stop-weather-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 2px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  color: #fde68a;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.stop-alert-btn {
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: rgba(251, 191, 36, 0.22);
+  border: 1px solid rgba(251, 191, 36, 0.5);
+  color: #fef3c7;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+}
+
+.stop-alert-btn:hover {
+  background: rgba(251, 191, 36, 0.34);
+}
+
 .route-leg {
   display: flex;
   align-items: center;
@@ -544,6 +602,7 @@
 .stop-grip:focus-visible,
 .stop-remove:focus-visible,
 .space-pill:focus-visible,
+.stop-alert-btn:focus-visible,
 .map-ctrl-btn:focus-visible,
 .btn-add-stop-dashed:focus-visible,
 .btn-add-result:focus-visible {

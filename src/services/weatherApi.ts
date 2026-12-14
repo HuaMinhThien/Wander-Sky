@@ -242,7 +242,8 @@ export async function getLocationCoords(query: string): Promise<Location | null>
 
 export async function getWeather(
   lat: string,
-  lon: string
+  lon: string,
+  signal?: AbortSignal
 ): Promise<WeatherResponse | null> {
   try {
     const params = new URLSearchParams({
@@ -250,19 +251,23 @@ export async function getWeather(
       longitude: lon,
       current:
         "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,wind_speed_10m,weather_code",
-      hourly: "temperature_2m,weather_code,relative_humidity_2m",
+      hourly: "temperature_2m,weather_code,relative_humidity_2m,precipitation_probability",
       daily:
         "weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,precipitation_sum,wind_speed_10m_max",
       timezone: "Asia/Bangkok",
     });
 
     const res = await fetch(
-      `https://api.open-meteo.com/v1/forecast?${params.toString()}`
+      `https://api.open-meteo.com/v1/forecast?${params.toString()}`,
+      { signal }
     );
     if (!res.ok) return null;
 
     return (await res.json()) as WeatherResponse;
   } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      return null;
+    }
     console.error("Error fetching weather data:", error);
     return null;
   }

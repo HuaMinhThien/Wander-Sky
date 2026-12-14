@@ -1,4 +1,5 @@
-import type { TransportMode, TripStop } from "@/types/trip";
+import type { SpaceType, TransportMode, TripStop } from "@/types/trip";
+import type { HourlyWeather } from "@/types/weather";
 
 const TRANSPORT_SPEED_KMH: Record<TransportMode, number> = {
   car: 50,
@@ -61,6 +62,7 @@ export interface LegSummary {
 
 export interface TripSchedule {
   stopLabels: string[];
+  stopEtaMinutes: number[];
   legs: LegSummary[];
   totalDistanceKm: number;
   totalTravelMinutes: number;
@@ -74,6 +76,7 @@ export function computeTripSchedule(
 ): TripSchedule {
   const speed = TRANSPORT_SPEED_KMH[transportMode];
   const stopLabels: string[] = [];
+  const stopEtaMinutes: number[] = [];
   const legs: LegSummary[] = [];
   let cursorMinutes = parseClockMinutes(departureTime);
   let totalDistanceKm = 0;
@@ -84,6 +87,7 @@ export function computeTripSchedule(
     const current = stops[i];
     if (!current) continue;
 
+    stopEtaMinutes.push(cursorMinutes);
     if (i === 0) {
       stopLabels.push(`Xuất phát ${formatClock(cursorMinutes)}`);
     } else {
@@ -110,5 +114,101 @@ export function computeTripSchedule(
     }
   }
 
-  return { stopLabels, legs, totalDistanceKm, totalTravelMinutes };
+  return { stopLabels, stopEtaMinutes, legs, totalDistanceKm, totalTravelMinutes };
+}
+
+export interface StopWeatherSlice {
+  status: "ok" | "out-of-range";
+  temperature?: number;
+  weatherCode?: number;
+  precipitationProbability?: number;
+  alert?: {
+    reason: string;
+    suggestedHour?: string;
+  };
+}
+
+function addDaysToIsoDate(isoDate: string, dayOffset: number): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return null;
+  const [y, m, d] = isoDate.split("-").map(Number);
+  if (!y || !m || !d) return null;
+  const dt = new Date(Date.UTC(y, m - 1, d + dayOffset));
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(dt.getUTCDate()).padStart(2, "0");
+  return `${yy}-${mm}-${dd}`;
+}
+
+function isBadWeatherAtHour(temp: number, code: number, rainProb?: number): boolean {
+  return code >= 51 || (rainProb ?? 0) >= 50 || temp >= 35;
+}
+
+export function sliceStopWeather(
+  hourly: HourlyWeather | undefined,
+  tripDate: string,
+  etaMinutes: number,
+  spaceType: SpaceType
+): StopWeatherSlice | null {
+  if (!hourly || !Array.isArray(hourly.time) || hourly.time.length === 0) return null;
+
+  const dayOffset = Math.floor(etaMinutes / 1440);
+  const targetDate = addDaysToIsoDate(tripDate, dayOffset);
+  if (!targetDate) return null;
+
+  const hour = Math.floor((((etaMinutes % 1440) + 1440) % 1440) / 60);
+  const targetKey = `${targetDate}T${String(hour).padStart(2, "0")}:00`;
+  const idx = hourly.time.indexOf(targetKey);
+  if (idx === -1) return { status: "out-of-range" };
+
+  const temperature = hourly.temperature_2m[idx];
+  const weatherCode = hourly.weather_code[idx];
+  const precipitationProbability = hourly.precipitation_probability?.[idx];
+  if (temperature === undefined || weatherCode === undefined) {
+    return { status: "out-of-range" };
+  }
+
+  if (spaceType === "outdoor" && isBadWeatherAtHour(temperature, weatherCode, precipitationProbability)) {
+    const reason =
+      weatherCode >= 95
+        ? "Dông bão lúc đến"
+        : weatherCode >= 51 || (precipitationProbability ?? 0) >= 50
+          ? "Khả năng mưa lúc đến"
+          : "Nắng nóng gay gắt lúc đến";
+
+    const dayPrefix = `${targetDate}T`;
+    let bestIdx = -1;
+    for (let j = idx + 1; j < hourly.time.length; j++) {
+      if (!hourly.time[j]?.startsWith(dayPrefix)) break;
+      const t = hourly.temperature_2m[j];
+      const c = hourly.weather_code[j];
+      const p = hourly.precipitation_probability?.[j];
+      if (t !== undefined && c !== undefined && c < 51 && (p ?? 0) < 40 && t < 35) {
+        bestIdx = j;
+        break;
+      }
+    }
+    if (bestIdx === -1) {
+      for (let j = idx - 1; j >= 0; j--) {
+        if (!hourly.time[j]?.startsWith(dayPrefix)) break;
+        const t = hourly.temperature_2m[j];
+        const c = hourly.weather_code[j];
+        const p = hourly.precipitation_probability?.[j];
+        if (t !== undefined && c !== undefined && c < 51 && (p ?? 0) < 40 && t < 35) {
+          bestIdx = j;
+          break;
+        }
+      }
+    }
+
+    const suggestedHour = bestIdx !== -1 ? hourly.time[bestIdx]?.slice(11, 16) : undefined;
+    return {
+      status: "ok",
+      temperature,
+      weatherCode,
+      precipitationProbability,
+      alert: { reason, suggestedHour },
+    };
+  }
+
+  return { status: "ok", temperature, weatherCode, precipitationProbability };
 }
