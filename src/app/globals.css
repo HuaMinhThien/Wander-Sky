@@ -104,6 +104,11 @@ header {
     color: #fff;
 }
 
+.header-nav-tab:focus-visible {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
+}
+
 .header-nav-tab.is-active {
     background: #4455da;
     color: #fff;
@@ -112,6 +117,11 @@ header {
 
 .header-right {
     justify-self: end;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    min-width: 0;
 }
 
 .settings-dropdown {
@@ -1097,6 +1107,27 @@ button.sec2-daily-box:focus-visible {
 
 /* Tablet & smaller laptops */
 @media (max-width: 1024px) {
+    header {
+        grid-template-columns: auto auto auto;
+        justify-content: space-between;
+        gap: 12px;
+    }
+
+    .header-nav-tab {
+        padding: 8px 12px;
+        gap: 6px;
+        font-size: 13px;
+    }
+
+    .header-nav-tab svg {
+        width: 16px;
+        height: 16px;
+    }
+
+    .header-right {
+        gap: 8px;
+    }
+
     main {
         grid-template-columns: minmax(0, 1fr);
         gap: 20px;
@@ -1136,13 +1167,15 @@ button.sec2-daily-box:focus-visible {
 
     .header-right {
         order: 2;
+        flex-wrap: wrap;
+        justify-content: flex-end;
     }
 
     .header-nav {
         order: 3;
         width: 100%;
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
     main {
@@ -1153,11 +1186,43 @@ button.sec2-daily-box:focus-visible {
 /* Mobile landscape & large phones */
 @media (max-width: 640px) {
     header {
-        padding: 12px 0;
+        padding: 10px 0;
+        gap: 8px;
     }
 
     .header-logo img {
         height: 28px;
+    }
+
+    .header-nav {
+        border-radius: 14px;
+        padding: 3px;
+        gap: 3px;
+    }
+
+    .header-nav-tab {
+        padding: 7px 6px;
+        font-size: 12px;
+        gap: 5px;
+        border-radius: 10px;
+        min-width: 0;
+    }
+
+    .header-nav-tab svg {
+        width: 15px;
+        height: 15px;
+        flex-shrink: 0;
+    }
+
+    .header-nav-tab span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    #settings {
+        padding: 7px 10px;
+        gap: 6px;
+        font-size: 13px;
     }
 
     main {
@@ -1203,6 +1268,17 @@ button.sec2-daily-box:focus-visible {
 
 /* Small phones */
 @media (max-width: 420px) {
+    .header-nav-tab {
+        padding: 7px 4px;
+        font-size: 11px;
+        gap: 4px;
+    }
+
+    .header-nav-tab svg {
+        width: 14px;
+        height: 14px;
+    }
+
     .sec-search {
         flex-direction: column;
         gap: 10px;
