@@ -1,0 +1,768 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { openAuthModal } from "@/components/AuthButton";
+import { Header } from "@/components/Header";
+import { PublishRouteModal } from "@/components/planner/PublishRouteModal";
+import {
+  fetchCommunityRoutes,
+  getCurrentUser,
+  listCloudTrips,
+  toggleCommunityReaction,
+} from "@/services/supabaseRoutes";
+import {
+  COMMUNITY_CATEGORIES,
+  type CommunityCategory,
+  type CommunityRoute,
+  type CommunitySortOption,
+} from "@/types/community";
+import type { TransportMode, Trip, TripStop, TripType } from "@/types/trip";
+import { formatDistance, formatDuration } from "@/utils/tripGeometry";
+import { getWeatherIcon } from "@/utils/weatherStatus";
+
+const TRIPS_STORAGE_KEY = "weather-app-trips";
+
+const SORT_OPTIONS: readonly { value: CommunitySortOption; label: string }[] = [
+  { value: "most_liked", label: "Yêu thích nhất" },
+  { value: "newest", label: "Mới nhất" },
+  { value: "most_saved", label: "Lưu nhiều nhất" },
+];
+
+const AVATAR_GRADIENTS = [
+  "linear-gradient(135deg, #6366f1, #8b5cf6)",
+  "linear-gradient(135deg, #0ea5e9, #4455da)",
+  "linear-gradient(135deg, #8b5cf6, #ec4899)",
+  "linear-gradient(135deg, #14b8a6, #3b82f6)",
+  "linear-gradient(135deg, #4f46e5, #06b6d4)",
+];
+
+const VALID_TRIP_TYPES: readonly TripType[] = ["Đi chơi", "Hẹn hò", "Nhóm bạn", "Du lịch", "Dạo phố"];
+const VALID_TRANSPORT_MODES: readonly TransportMode[] = ["car", "motorbike", "bike", "walk"];
+
+function sanitizeLocalStop(raw: unknown): TripStop | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.id !== "string" || !r.id) return null;
+  if (typeof r.name !== "string" || !r.name.trim()) return null;
+  if (typeof r.lat !== "number" || !Number.isFinite(r.lat) || r.lat < -90 || r.lat > 90) {
+    return null;
+  }
+  if (typeof r.lon !== "number" || !Number.isFinite(r.lon) || r.lon < -180 || r.lon > 180) {
+    return null;
+  }
+  return {
+    id: r.id,
+    name: r.name.trim(),
+    address: typeof r.address === "string" ? r.address : undefined,
+    lat: r.lat,
+    lon: r.lon,
+    stayMinutes:
+      typeof r.stayMinutes === "number" && Number.isFinite(r.stayMinutes) && r.stayMinutes >= 0
+        ? r.stayMinutes
+        : 30,
+    spaceType: r.spaceType === "indoor" || r.spaceType === "outdoor" ? r.spaceType : "outdoor",
+  };
+}
+
+function readLocalTrips(): Trip[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(TRIPS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const trips: Trip[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== "object") continue;
+      const r = item as Record<string, unknown>;
+      if (typeof r.id !== "string" || !r.id || !Array.isArray(r.stops)) continue;
+      const stops = r.stops.map(sanitizeLocalStop).filter((s): s is TripStop => s !== null);
+      trips.push({
+        id: r.id,
+        name: typeof r.name === "string" && r.name.trim() ? r.name : "Chuyến đi chưa đặt tên",
+        date: typeof r.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : "",
+        departureTime:
+          typeof r.departureTime === "string" && /^\d{2}:\d{2}$/.test(r.departureTime)
+            ? r.departureTime
+            : "06:30",
+        tripType: VALID_TRIP_TYPES.includes(r.tripType as TripType)
+          ? (r.tripType as TripType)
+          : "Du lịch",
+        transportMode: VALID_TRANSPORT_MODES.includes(r.transportMode as TransportMode)
+          ? (r.transportMode as TransportMode)
+          : "car",
+        stops,
+        updatedAt: typeof r.updatedAt === "string" ? r.updatedAt : new Date().toISOString(),
+      });
+    }
+    return trips;
+  } catch {
+    return [];
+  }
+}
+
+function mergeTrips(cloudTrips: Trip[], localTrips: Trip[]): Trip[] {
+  const byId = new Map<string, Trip>();
+  for (const trip of [...localTrips, ...cloudTrips]) {
+    const existing = byId.get(trip.id);
+    if (!existing || trip.updatedAt >= existing.updatedAt) {
+      byId.set(trip.id, trip);
+    }
+  }
+  return Array.from(byId.values()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+function getAuthorInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "ND";
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${parts[0]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toUpperCase();
+}
+
+function getAvatarGradient(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) | 0;
+  }
+  return AVATAR_GRADIENTS[Math.abs(hash) % AVATAR_GRADIENTS.length] ?? AVATAR_GRADIENTS[0]!;
+}
+
+function formatRelativeTimeVi(isoDate: string): string {
+  const ms = Date.parse(isoDate);
+  if (!Number.isFinite(ms)) return "Gần đây";
+  const diffMs = Math.max(0, Date.now() - ms);
+  const mins = Math.floor(diffMs / 60_000);
+  if (mins < 1) return "Vừa xong";
+  if (mins < 60) return `${mins} phút trước`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} giờ trước`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days} ngày trước`;
+  const weeks = Math.floor(days / 7);
+  if (weeks < 5) return `${weeks} tuần trước`;
+  return new Date(ms).toLocaleDateString("vi-VN");
+}
+
+function formatTagLabel(tag: string): string {
+  const trimmed = tag.trim();
+  return trimmed.startsWith("#") ? trimmed : `#${trimmed}`;
+}
+
+export function CommunityFeed() {
+  const router = useRouter();
+  const [routes, setRoutes] = useState<CommunityRoute[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [activeCategory, setActiveCategory] = useState<CommunityCategory>("Tất cả");
+  const [sortBy, setSortBy] = useState<CommunitySortOption>("most_liked");
+
+  const [isPublishOpen, setIsPublishOpen] = useState(false);
+  const [isPreparingPublish, setIsPreparingPublish] = useState(false);
+  const [availableTrips, setAvailableTrips] = useState<Trip[]>([]);
+
+  const requestCounterRef = useRef(0);
+  const pendingReactionsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const delay = searchQuery.trim() ? 220 : 0;
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
+  const loadRoutes = useCallback(async () => {
+    const reqId = ++requestCounterRef.current;
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const data = await fetchCommunityRoutes({
+        category: activeCategory,
+        search: debouncedSearch,
+        sort: sortBy,
+      });
+      if (reqId !== requestCounterRef.current) return;
+      setRoutes(data);
+    } catch {
+      if (reqId !== requestCounterRef.current) return;
+      setLoadError("Không thể tải danh sách lộ trình cộng đồng. Vui lòng thử lại.");
+    } finally {
+      if (reqId === requestCounterRef.current) {
+        setIsLoading(false);
+      }
+    }
+  }, [activeCategory, debouncedSearch, sortBy]);
+
+  useEffect(() => {
+    void loadRoutes();
+  }, [loadRoutes]);
+
+  useEffect(() => {
+    const handleAuthChanged = () => {
+      void loadRoutes();
+    };
+    window.addEventListener("weather-app:auth-changed", handleAuthChanged);
+    return () => window.removeEventListener("weather-app:auth-changed", handleAuthChanged);
+  }, [loadRoutes]);
+
+  const handleOpenPublish = async () => {
+    if (isPreparingPublish) return;
+    setIsPreparingPublish(true);
+    setActionError(null);
+    try {
+      const user = await getCurrentUser();
+      if (!user) {
+        openAuthModal();
+        return;
+      }
+      const localTrips = readLocalTrips();
+      const cloudTrips = await listCloudTrips().catch(() => [] as Trip[]);
+      setAvailableTrips(mergeTrips(cloudTrips, localTrips));
+      setIsPublishOpen(true);
+    } catch {
+      setActionError("Không thể kiểm tra tài khoản lúc này. Vui lòng thử lại.");
+    } finally {
+      setIsPreparingPublish(false);
+    }
+  };
+
+  const handleToggleReaction = async (routeId: string, reactionType: "like" | "bookmark") => {
+    const key = `${routeId}:${reactionType}`;
+    if (pendingReactionsRef.current.has(key)) return;
+    pendingReactionsRef.current.add(key);
+    setActionError(null);
+
+    let previousSnapshot: CommunityRoute | undefined;
+
+    setRoutes((prev) =>
+      prev.map((route) => {
+        if (route.id !== routeId) return route;
+        previousSnapshot = route;
+        if (reactionType === "like") {
+          const nextLiked = !route.viewerLiked;
+          return {
+            ...route,
+            viewerLiked: nextLiked,
+            likesCount: Math.max(0, route.likesCount + (nextLiked ? 1 : -1)),
+          };
+        }
+        const nextSaved = !route.viewerBookmarked;
+        return {
+          ...route,
+          viewerBookmarked: nextSaved,
+          bookmarksCount: Math.max(0, route.bookmarksCount + (nextSaved ? 1 : -1)),
+        };
+      })
+    );
+
+    try {
+      const result = await toggleCommunityReaction(routeId, reactionType);
+      if (result.requiresAuth) {
+        if (previousSnapshot) {
+          setRoutes((prev) => prev.map((r) => (r.id === routeId ? previousSnapshot! : r)));
+        }
+        openAuthModal();
+        return;
+      }
+      if (result.error) {
+        if (previousSnapshot) {
+          setRoutes((prev) => prev.map((r) => (r.id === routeId ? previousSnapshot! : r)));
+        }
+        setActionError(result.error);
+        return;
+      }
+      if (previousSnapshot) {
+        const snap = previousSnapshot;
+        setRoutes((prev) =>
+          prev.map((route) => {
+            if (route.id !== routeId) return route;
+            if (reactionType === "like") {
+              const delta = (result.active ? 1 : 0) - (snap.viewerLiked ? 1 : 0);
+              return {
+                ...route,
+                viewerLiked: result.active,
+                likesCount: Math.max(0, snap.likesCount + delta),
+              };
+            }
+            const delta = (result.active ? 1 : 0) - (snap.viewerBookmarked ? 1 : 0);
+            return {
+              ...route,
+              viewerBookmarked: result.active,
+              bookmarksCount: Math.max(0, snap.bookmarksCount + delta),
+            };
+          })
+        );
+      }
+    } catch {
+      if (previousSnapshot) {
+        setRoutes((prev) => prev.map((r) => (r.id === routeId ? previousSnapshot! : r)));
+      }
+      setActionError("Không thể cập nhật tương tác. Vui lòng thử lại.");
+    } finally {
+      pendingReactionsRef.current.delete(key);
+    }
+  };
+
+  const handleResetFilters = () => {
+    setSearchQuery("");
+    setDebouncedSearch("");
+    setActiveCategory("Tất cả");
+  };
+
+  const hasActiveFilter = activeCategory !== "Tất cả" || searchQuery.trim().length > 0;
+
+  return (
+    <>
+      <Header />
+
+      <main className="community-main">
+        <section className="community-title-row" aria-label="Giới thiệu cộng đồng lộ trình">
+          <div className="community-title-left">
+            <span className="community-eyebrow">CỘNG ĐỒNG LỘ TRÌNH</span>
+            <h1 className="community-heading">Khám phá &amp; chia sẻ lộ trình theo thời tiết</h1>
+            <p className="community-subtitle">
+              Sao chép lộ trình thực tế từ cộng đồng kèm dự báo thời tiết theo từng giờ xuất phát.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="community-publish-btn"
+            onClick={handleOpenPublish}
+            disabled={isPreparingPublish}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M5 12h14" />
+              <path d="M12 5v14" />
+            </svg>
+            <span>Đăng lộ trình</span>
+          </button>
+        </section>
+
+        <section className="community-toolbar" aria-label="Tìm kiếm và lọc lộ trình">
+          <div className="community-search-box">
+            <svg
+              className="community-search-icon"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            <input
+              type="search"
+              className="community-search-input"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Tìm kiếm lộ trình, thành phố hoặc #tag..."
+              aria-label="Tìm kiếm lộ trình, thành phố hoặc thẻ"
+            />
+            {searchQuery.length > 0 && (
+              <button
+                type="button"
+                className="community-search-clear"
+                onClick={() => {
+                  setSearchQuery("");
+                  setDebouncedSearch("");
+                }}
+                aria-label="Xóa từ khóa tìm kiếm"
+              >
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M18 6 6 18" />
+                  <path d="m6 6 12 12" />
+                </svg>
+              </button>
+            )}
+          </div>
+
+          <div className="community-chips" role="group" aria-label="Danh mục lộ trình">
+            {COMMUNITY_CATEGORIES.map((category) => {
+              const isActive = activeCategory === category;
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  className={`community-filter-chip${isActive ? " is-active" : ""}`}
+                  aria-pressed={isActive}
+                  onClick={() => setActiveCategory(category)}
+                >
+                  {category}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="community-sort-wrap">
+            <svg
+              className="community-sort-icon"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+            </svg>
+            <select
+              className="community-sort-select"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as CommunitySortOption)}
+              aria-label="Sắp xếp lộ trình"
+            >
+              {SORT_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <svg
+              className="community-sort-chevron"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </div>
+        </section>
+
+        {actionError && (
+          <div className="community-banner-error" role="status">
+            <span>{actionError}</span>
+            <button
+              type="button"
+              className="community-banner-retry"
+              onClick={() => setActionError(null)}
+            >
+              Đóng
+            </button>
+          </div>
+        )}
+
+        {loadError && (
+          <div className="community-banner-error" role="alert">
+            <span>{loadError}</span>
+            <button
+              type="button"
+              className="community-banner-retry"
+              onClick={() => void loadRoutes()}
+            >
+              Thử lại
+            </button>
+          </div>
+        )}
+
+        <section
+          className="community-grid"
+          aria-label="Danh sách lộ trình cộng đồng"
+          aria-busy={isLoading}
+        >
+          {isLoading ? (
+            Array.from({ length: 6 }).map((_, idx) => (
+              <div key={idx} className="community-card-skeleton" aria-hidden="true">
+                <div className="skeleton-row">
+                  <div className="skeleton-circle" />
+                  <div className="skeleton-line" style={{ width: "48%", height: 14 }} />
+                  <div
+                    className="skeleton-line"
+                    style={{ width: "26%", height: 22, marginLeft: "auto", borderRadius: 999 }}
+                  />
+                </div>
+                <div className="skeleton-line" style={{ width: "100%", height: 40, borderRadius: 14 }} />
+                <div className="skeleton-line" style={{ width: "78%", height: 22 }} />
+                <div className="skeleton-line" style={{ width: "100%", height: 38 }} />
+                <div className="skeleton-row" style={{ marginTop: "auto" }}>
+                  <div className="skeleton-line" style={{ width: "28%", height: 22 }} />
+                  <div
+                    className="skeleton-line"
+                    style={{ width: "36%", height: 32, marginLeft: "auto", borderRadius: 12 }}
+                  />
+                </div>
+              </div>
+            ))
+          ) : routes.length === 0 ? (
+            <div className="community-empty">
+              <div className="community-empty-icon" aria-hidden="true">
+                <svg
+                  width="22"
+                  height="22"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="6" cy="19" r="3" />
+                  <path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15" />
+                  <circle cx="18" cy="5" r="3" />
+                </svg>
+              </div>
+              <h2 className="community-empty-title">
+                {hasActiveFilter
+                  ? "Không tìm thấy lộ trình phù hợp"
+                  : "Chưa có lộ trình cộng đồng nào"}
+              </h2>
+              <p className="community-empty-desc">
+                {hasActiveFilter
+                  ? "Hãy thử đổi từ khóa tìm kiếm, chọn danh mục khác hoặc xóa bộ lọc hiện tại."
+                  : "Hãy thiết kế một chuyến đi trong Lập lộ trình và chia sẻ cho cộng đồng cùng khám phá."}
+              </p>
+              {hasActiveFilter ? (
+                <button
+                  type="button"
+                  className="community-empty-btn"
+                  onClick={handleResetFilters}
+                >
+                  Xóa bộ lọc
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="community-empty-btn"
+                  onClick={handleOpenPublish}
+                >
+                  + Đăng lộ trình đầu tiên
+                </button>
+              )}
+            </div>
+          ) : (
+            routes.map((route) => {
+              const stripStops =
+                route.weatherPreview.length > 0
+                  ? route.weatherPreview.slice(0, 3).map((item) => ({
+                      name: item.name,
+                      tempLabel: Number.isFinite(item.temperature)
+                        ? `${Math.round(item.temperature)}°`
+                        : "",
+                      icon: getWeatherIcon(item.weatherCode),
+                    }))
+                  : route.stops.slice(0, 3).map((stop) => ({
+                      name: stop.name,
+                      tempLabel: "",
+                      icon: getWeatherIcon(1),
+                    }));
+
+              const authorSub = [formatRelativeTimeVi(route.createdAt), route.authorCity.trim()]
+                .filter(Boolean)
+                .join(" · ");
+
+              return (
+                <article key={route.id} className="community-card">
+                  <div className="card-author-row">
+                    <div className="card-author">
+                      <div
+                        className="card-avatar"
+                        style={{ background: getAvatarGradient(route.authorName || route.id) }}
+                        aria-hidden="true"
+                      >
+                        {getAuthorInitials(route.authorName)}
+                      </div>
+                      <div className="card-author-meta">
+                        <span className="card-author-name">{route.authorName}</span>
+                        <span className="card-author-sub">{authorSub}</span>
+                      </div>
+                    </div>
+
+                    <span className="weather-fit-badge">
+                      {Math.round(route.weatherFitScore)}% Hợp thời tiết
+                    </span>
+                  </div>
+
+                  <div className="route-weather-strip" aria-label="Tóm tắt thời tiết dọc lộ trình">
+                    {stripStops.length === 0 ? (
+                      <span className="route-weather-empty">Chưa có thông tin chặng</span>
+                    ) : (
+                      stripStops.map((stop, index) => (
+                        <div
+                          key={`${route.id}-stop-${index}`}
+                          style={{ display: "contents" }}
+                        >
+                          {index > 0 && (
+                            <span className="route-weather-arrow" aria-hidden="true">
+                              →
+                            </span>
+                          )}
+                          <div className="route-weather-stop" title={`${stop.name} ${stop.tempLabel}`}>
+                            <img src={stop.icon} alt="" width={18} height={18} />
+                            <span className="route-weather-label">
+                              {stop.tempLabel ? `${stop.name} ${stop.tempLabel}` : stop.name}
+                            </span>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="card-content">
+                    <h2 className="card-title">{route.title}</h2>
+                    {route.description && <p className="card-desc">{route.description}</p>}
+                  </div>
+
+                  <div className="card-meta-tags">
+                    <span className="card-meta-pill">
+                      {formatDistance(route.distanceKm)} · {formatDuration(route.durationMinutes)}
+                    </span>
+                    <span className="card-meta-pill">{route.stops.length} điểm</span>
+                    {route.tags.map((rawTag) => {
+                      const tagLabel = formatTagLabel(rawTag);
+                      return (
+                        <button
+                          key={`${route.id}-${tagLabel}`}
+                          type="button"
+                          className="card-tag-btn"
+                          onClick={() => {
+                            setSearchQuery(tagLabel);
+                            setDebouncedSearch(tagLabel);
+                          }}
+                          title={`Lọc theo ${tagLabel}`}
+                        >
+                          {tagLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="card-footer">
+                    <div className="card-social-stats">
+                      <button
+                        type="button"
+                        className={`card-reaction-btn${route.viewerLiked ? " is-liked" : ""}`}
+                        aria-pressed={route.viewerLiked}
+                        aria-label={route.viewerLiked ? "Bỏ thích lộ trình" : "Thích lộ trình"}
+                        onClick={() => void handleToggleReaction(route.id, "like")}
+                      >
+                        <svg
+                          width="15"
+                          height="15"
+                          viewBox="0 0 24 24"
+                          fill={route.viewerLiked ? "currentColor" : "none"}
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                        </svg>
+                        <span>{route.likesCount}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className={`card-reaction-btn${route.viewerBookmarked ? " is-bookmarked" : ""}`}
+                        aria-pressed={route.viewerBookmarked}
+                        aria-label={route.viewerBookmarked ? "Bỏ lưu lộ trình" : "Lưu lộ trình"}
+                        onClick={() => void handleToggleReaction(route.id, "bookmark")}
+                      >
+                        <svg
+                          width="15"
+                          height="15"
+                          viewBox="0 0 24 24"
+                          fill={route.viewerBookmarked ? "currentColor" : "none"}
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
+                        </svg>
+                        <span>{route.bookmarksCount}</span>
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="card-use-btn"
+                      onClick={() =>
+                        router.push(`/planner?template=${encodeURIComponent(route.id)}`)
+                      }
+                    >
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <circle cx="6" cy="19" r="3" />
+                        <path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15" />
+                        <circle cx="18" cy="5" r="3" />
+                      </svg>
+                      <span>Dùng mẫu này</span>
+                    </button>
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </section>
+      </main>
+
+      <PublishRouteModal
+        isOpen={isPublishOpen}
+        onClose={() => setIsPublishOpen(false)}
+        availableTrips={availableTrips}
+        initialTrip={availableTrips[0] ?? null}
+        onRequireAuth={() => {
+          setIsPublishOpen(false);
+          openAuthModal();
+        }}
+        onPublished={(newRoute) => {
+          setIsPublishOpen(false);
+          if (activeCategory === "Tất cả" || activeCategory === newRoute.category) {
+            setRoutes((prev) => [newRoute, ...prev.filter((r) => r.id !== newRoute.id)]);
+          }
+          void loadRoutes();
+        }}
+      />
+    </>
+  );
+}
