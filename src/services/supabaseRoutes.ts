@@ -11,6 +11,7 @@ export interface AuthUserSummary {
   id: string;
   email: string;
   displayName: string;
+  avatarUrl?: string;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -35,18 +36,50 @@ function ensureUuid(value: string): string {
   return UUID_RE.test(value) ? value : crypto.randomUUID();
 }
 
+function pickMetadataString(
+  metadata: Record<string, unknown> | undefined,
+  keys: readonly string[]
+): string {
+  if (!metadata) return "";
+  for (const key of keys) {
+    const value = metadata[key];
+    if (typeof value === "string" && value.trim()) {
+      return value.trim();
+    }
+  }
+  return "";
+}
+
+function sanitizeAvatarUrl(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" ? parsed.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function toUserSummary(user: {
   id: string;
   email?: string | null;
   user_metadata?: Record<string, unknown>;
 }): AuthUserSummary {
   const email = user.email ?? "";
-  const rawName =
-    typeof user.user_metadata?.display_name === "string"
-      ? user.user_metadata.display_name.trim()
-      : "";
+  const rawName = pickMetadataString(user.user_metadata, [
+    "display_name",
+    "full_name",
+    "name",
+  ]);
   const displayName = rawName || email.split("@")[0] || "Người dùng";
-  return { id: user.id, email, displayName };
+  const avatarUrl =
+    sanitizeAvatarUrl(user.user_metadata?.avatar_url) ??
+    sanitizeAvatarUrl(user.user_metadata?.picture);
+  return avatarUrl
+    ? { id: user.id, email, displayName, avatarUrl }
+    : { id: user.id, email, displayName };
 }
 
 function mapAuthError(message: string): string {
@@ -65,6 +98,21 @@ function mapAuthError(message: string): string {
   }
   if (lower.includes("unable to validate email") || lower.includes("invalid email")) {
     return "Địa chỉ email không hợp lệ.";
+  }
+  if (lower.includes("provider is not enabled") || lower.includes("unsupported provider")) {
+    return "Đăng nhập Google chưa được kích hoạt trên hệ thống.";
+  }
+  if (lower.includes("access_denied") || lower.includes("cancel")) {
+    return "Bạn đã hủy đăng nhập Google.";
+  }
+  if (lower.includes("redirect") && (lower.includes("not allowed") || lower.includes("mismatch"))) {
+    return "Đường dẫn chuyển hướng OAuth chưa được cấp phép.";
+  }
+  if (lower.includes("code verifier") || lower.includes("exchange") || lower.includes("oauth")) {
+    return "Phiên đăng nhập Google không hợp lệ hoặc đã hết hạn. Vui lòng thử lại.";
+  }
+  if (lower.includes("network") || lower.includes("fetch")) {
+    return "Không thể kết nối tới máy chủ xác thực. Vui lòng thử lại.";
   }
   return message;
 }
@@ -303,6 +351,27 @@ export async function signUpWithEmail(
   }
   emitAuthChanged();
   return { user: toUserSummary(data.user), error: null };
+}
+
+export async function signInWithGoogle(): Promise<{ error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { error: "Supabase chưa được cấu hình." };
+  }
+  if (typeof window === "undefined") {
+    return { error: "Không thể khởi tạo đăng nhập Google." };
+  }
+
+  const redirectTo = window.location.origin + window.location.pathname + window.location.search;
+  const { error } = await client.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo },
+  });
+
+  if (error) {
+    return { error: mapAuthError(error.message || "Không thể đăng nhập bằng Google.") };
+  }
+  return { error: null };
 }
 
 export async function signOut(): Promise<void> {
@@ -657,4 +726,35 @@ export async function publishCommunityRoute(
       viewerBookmarked: false,
     }),
   };
+}
+
+export async function deleteCommunityRoute(
+  routeId: string
+): Promise<{ ok: boolean; error?: string }> {
+  if (!UUID_RE.test(routeId)) {
+    return { ok: false, error: "Lộ trình không hợp lệ." };
+  }
+  const client = getSupabaseClient();
+  if (!client) {
+    return { ok: false, error: "Supabase chưa được cấu hình." };
+  }
+  const user = await getVerifiedAuthUser();
+  if (!user) {
+    return { ok: false, error: "Vui lòng đăng nhập để xóa lộ trình." };
+  }
+
+  const { data, error } = await client
+    .from("community_routes")
+    .delete()
+    .eq("id", routeId)
+    .eq("user_id", user.id)
+    .select("id");
+
+  if (error) {
+    return { ok: false, error: "Không thể xóa lộ trình. Vui lòng thử lại." };
+  }
+  if (!data || data.length === 0) {
+    return { ok: false, error: "Không tìm thấy lộ trình hoặc bạn không có quyền xóa." };
+  }
+  return { ok: true };
 }

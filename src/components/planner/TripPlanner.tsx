@@ -19,7 +19,19 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import dynamic from "next/dynamic";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { openAuthModal } from "@/components/AuthButton";
 import { Header } from "@/components/Header";
+import { GlassSelect } from "@/components/ui/GlassSelect";
+import { Time24Picker } from "@/components/ui/Time24Picker";
+import {
+  deleteCloudTrip,
+  fetchCommunityRouteAsTrip,
+  fetchSharedTrip,
+  getCurrentUser,
+  listCloudTrips,
+  upsertCloudTrip,
+  type AuthUserSummary,
+} from "@/services/supabaseRoutes";
 import { fetchRoadRoute, getWeather, type RoadRouteResult } from "@/services/weatherApi";
 import type { PlaceSearchResult, TransportMode, Trip, TripStop, TripType } from "@/types/trip";
 import type { WeatherResponse } from "@/types/weather";
@@ -32,6 +44,7 @@ import {
   type StopWeatherSlice,
 } from "@/utils/tripGeometry";
 import { getWeatherIcon } from "@/utils/weatherStatus";
+import { PublishRouteModal } from "./PublishRouteModal";
 
 const TripMap = dynamic(() => import("./TripMap").then((m) => m.TripMap), {
   ssr: false,
@@ -49,6 +62,15 @@ const STAY_OPTIONS = [
   { value: 60, label: "1h" },
   { value: 120, label: "2h" },
 ];
+const STAY_SELECT_OPTIONS = STAY_OPTIONS.map((opt) => ({
+  value: opt.value,
+  label: `Dừng ${opt.label}`,
+}));
+const TRIP_TYPE_OPTIONS = TRIP_TYPES.map((type) => ({ value: type, label: type }));
+const TRANSPORT_MODE_OPTIONS = TRANSPORT_MODES.map((mode) => ({
+  value: mode,
+  label: TRANSPORT_LABELS[mode],
+}));
 
 function getLocalTodayDate(): string {
   const now = new Date();
@@ -120,10 +142,22 @@ function sanitizeTrip(raw: unknown): Trip | null {
     typeof r.departureTime === "string" && /^\d{2}:\d{2}$/.test(r.departureTime)
       ? r.departureTime
       : "06:30";
+  const description =
+    typeof r.description === "string" && r.description.trim() ? r.description.trim() : undefined;
+  const category =
+    typeof r.category === "string" && r.category.trim() ? r.category.trim() : undefined;
+  const rawTags = Array.isArray(r.tags)
+    ? r.tags
+        .filter((t): t is string => typeof t === "string" && t.trim().length > 0)
+        .map((t) => t.trim())
+    : [];
 
   return {
     id: r.id,
     name: typeof r.name === "string" && r.name.trim() ? r.name : "Chuyến đi chưa đặt tên",
+    description,
+    category,
+    tags: rawTags.length > 0 ? rawTags : undefined,
     date,
     departureTime,
     tripType,
@@ -131,6 +165,59 @@ function sanitizeTrip(raw: unknown): Trip | null {
     stops,
     updatedAt: typeof r.updatedAt === "string" ? r.updatedAt : new Date().toISOString(),
   };
+}
+
+function readLocalTripsStorage(): Trip[] {
+  try {
+    const raw = localStorage.getItem(TRIPS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(sanitizeTrip).filter((t): t is Trip => t !== null);
+  } catch {
+    return [];
+  }
+}
+
+function mergeTrips(cloudTrips: Trip[], localTrips: Trip[]): Trip[] {
+  const byId = new Map<string, Trip>();
+  for (const local of localTrips) {
+    byId.set(local.id, local);
+  }
+  for (const cloud of cloudTrips) {
+    const existing = byId.get(cloud.id);
+    if (!existing || cloud.updatedAt >= existing.updatedAt) {
+      byId.set(cloud.id, {
+        ...cloud,
+        description: cloud.description ?? existing?.description,
+        category: cloud.category ?? existing?.category,
+        tags: cloud.tags ?? existing?.tags,
+      });
+    }
+  }
+  return Array.from(byId.values()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fallback below
+    }
+  }
+  if (typeof document === "undefined") return false;
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.setAttribute("readonly", "");
+  textarea.style.position = "fixed";
+  textarea.style.opacity = "0";
+  document.body.appendChild(textarea);
+  textarea.select();
+  const ok = document.execCommand("copy");
+  document.body.removeChild(textarea);
+  return ok;
 }
 
 function TransportIcon({ mode }: { mode: TransportMode }) {
@@ -246,18 +333,13 @@ const SortableStopCard = memo(function SortableStopCard({
         <div className="stop-meta-row">
           <span className="stop-time">{timeLabel}</span>
           {index > 0 && (
-            <select
-              className="stop-stay-select"
-              aria-label={`Thời gian dừng tại ${stop.name}`}
+            <GlassSelect<number>
+              variant="compact"
+              ariaLabel={`Thời gian dừng tại ${stop.name}`}
               value={stop.stayMinutes}
-              onChange={(e) => onChangeStay(stop.id, Number(e.target.value))}
-            >
-              {STAY_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  Dừng {opt.label}
-                </option>
-              ))}
-            </select>
+              options={STAY_SELECT_OPTIONS}
+              onChange={(minutes) => onChangeStay(stop.id, minutes)}
+            />
           )}
           <button
             type="button"
@@ -316,8 +398,11 @@ const SortableStopCard = memo(function SortableStopCard({
 export function TripPlanner() {
   const [trip, setTrip] = useState<Trip>(() => createEmptyTrip());
   const [savedTrips, setSavedTrips] = useState<Trip[]>([]);
+  const [authUser, setAuthUser] = useState<AuthUserSummary | null>(null);
   const [isSavedMenuOpen, setIsSavedMenuOpen] = useState(false);
-  const [saveFeedback, setSaveFeedback] = useState(false);
+  const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
+  const [saveFeedback, setSaveFeedback] = useState<"saved" | "published" | null>(null);
+  const [shareStatus, setShareStatus] = useState<"idle" | "sharing" | "copied">("idle");
   const [storageError, setStorageError] = useState<string | null>(null);
   const [roadRoute, setRoadRoute] = useState<{ key: string; data: RoadRouteResult } | null>(null);
   const [weatherCache, setWeatherCache] = useState<Record<string, WeatherResponse | null>>({});
@@ -331,22 +416,74 @@ export function TripPlanner() {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 
-  useEffect(() => {
+  const persistTrips = useCallback((next: Trip[]): boolean => {
     try {
-      const raw = localStorage.getItem(TRIPS_STORAGE_KEY);
-      if (!raw) return;
-      const parsed: unknown = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        const valid = parsed.map(sanitizeTrip).filter((t): t is Trip => t !== null);
-        setSavedTrips(valid);
-        if (valid[0]) {
-          setTrip(valid[0]);
-        }
-      }
+      localStorage.setItem(TRIPS_STORAGE_KEY, JSON.stringify(next));
+      setSavedTrips(next);
+      setStorageError(null);
+      return true;
     } catch {
-      setSavedTrips([]);
+      setStorageError("Không thể lưu vào bộ nhớ trình duyệt (bộ nhớ đầy hoặc bị chặn).");
+      return false;
     }
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const validLocal = readLocalTripsStorage();
+    setSavedTrips(validLocal);
+
+    const params = new URLSearchParams(window.location.search);
+    const templateId = params.get("template");
+    const routeId = params.get("route");
+
+    if (templateId) {
+      void fetchCommunityRouteAsTrip(templateId).then((loaded) => {
+        if (!active) return;
+        if (loaded) {
+          setTrip(loaded);
+          setStorageError(null);
+        } else {
+          setStorageError("Không tìm thấy mẫu lộ trình từ cộng đồng.");
+        }
+      });
+    } else if (routeId) {
+      void fetchSharedTrip(routeId).then((loaded) => {
+        if (!active) return;
+        if (loaded) {
+          setTrip(loaded);
+          setStorageError(null);
+        } else {
+          setStorageError("Không tìm thấy lộ trình được chia sẻ.");
+        }
+      });
+    } else if (validLocal[0]) {
+      setTrip(validLocal[0]);
+    }
+
+    const syncAuthAndCloud = async () => {
+      const user = await getCurrentUser();
+      if (!active) return;
+      setAuthUser(user);
+      if (user) {
+        const cloudTrips = await listCloudTrips().catch(() => [] as Trip[]);
+        if (!active) return;
+        const merged = mergeTrips(cloudTrips, readLocalTripsStorage());
+        persistTrips(merged);
+      }
+    };
+
+    void syncAuthAndCloud();
+    const handleAuthChanged = () => {
+      void syncAuthAndCloud();
+    };
+    window.addEventListener("weather-app:auth-changed", handleAuthChanged);
+
+    return () => {
+      active = false;
+      window.removeEventListener("weather-app:auth-changed", handleAuthChanged);
+    };
+  }, [persistTrips]);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -358,29 +495,85 @@ export function TripPlanner() {
     return () => document.removeEventListener("click", handleOutside);
   }, []);
 
-  const persistTrips = (next: Trip[]): boolean => {
-    try {
-      localStorage.setItem(TRIPS_STORAGE_KEY, JSON.stringify(next));
-      setSavedTrips(next);
-      setStorageError(null);
-      return true;
-    } catch {
-      setStorageError("Không thể lưu vào bộ nhớ trình duyệt (bộ nhớ đầy hoặc bị chặn).");
-      return false;
-    }
-  };
+  const handleCommitSaveTrip = useCallback(
+    async (
+      savedTrip: Trip,
+      options: { publishToCommunity: boolean }
+    ) => {
+      let finalized: Trip = {
+        ...savedTrip,
+        name: savedTrip.name.trim() || "Chuyến đi chưa đặt tên",
+        updatedAt: new Date().toISOString(),
+      };
 
-  const handleSaveTrip = () => {
-    const updated: Trip = {
-      ...trip,
-      name: trip.name.trim() || "Chuyến đi chưa đặt tên",
-      updatedAt: new Date().toISOString(),
-    };
-    setTrip(updated);
-    const others = savedTrips.filter((t) => t.id !== updated.id);
-    if (persistTrips([updated, ...others])) {
-      setSaveFeedback(true);
-      window.setTimeout(() => setSaveFeedback(false), 1800);
+      const currentUser = authUser ?? (await getCurrentUser());
+      if (currentUser) {
+        const cloudRes = await upsertCloudTrip(finalized);
+        if (cloudRes.ok && cloudRes.id && cloudRes.id !== finalized.id) {
+          finalized = { ...finalized, id: cloudRes.id };
+        }
+      }
+
+      setTrip(finalized);
+      const others = readLocalTripsStorage().filter((t) => t.id !== finalized.id);
+      if (persistTrips([finalized, ...others])) {
+        setSaveFeedback(options.publishToCommunity ? "published" : "saved");
+        window.setTimeout(() => setSaveFeedback(null), 2000);
+      }
+    },
+    [authUser, persistTrips]
+  );
+
+  const handleShareTrip = async () => {
+    if (shareStatus === "sharing") return;
+    const currentUser = authUser ?? (await getCurrentUser());
+    if (!currentUser) {
+      openAuthModal();
+      return;
+    }
+
+    if (trip.stops.length === 0) {
+      setStorageError("Hãy thêm ít nhất 1 điểm dừng trước khi tạo link chia sẻ.");
+      return;
+    }
+
+    setStorageError(null);
+    setShareStatus("sharing");
+    try {
+      let updated: Trip = {
+        ...trip,
+        name: trip.name.trim() || "Chuyến đi chưa đặt tên",
+        updatedAt: new Date().toISOString(),
+      };
+
+      const res = await upsertCloudTrip(updated, { isShared: true });
+      if (!res.ok || !res.id) {
+        setStorageError(res.error ?? "Không thể tạo link chia sẻ. Vui lòng thử lại.");
+        setShareStatus("idle");
+        return;
+      }
+
+      if (res.id !== updated.id) {
+        updated = { ...updated, id: res.id };
+      }
+
+      setTrip(updated);
+      const others = readLocalTripsStorage().filter((t) => t.id !== updated.id);
+      persistTrips([updated, ...others]);
+
+      const shareUrl = `${window.location.origin}/planner?route=${encodeURIComponent(res.id)}`;
+      const copied = await copyTextToClipboard(shareUrl);
+      if (!copied) {
+        setStorageError(`Không thể tự động sao chép. Link chia sẻ: ${shareUrl}`);
+        setShareStatus("idle");
+        return;
+      }
+
+      setShareStatus("copied");
+      window.setTimeout(() => setShareStatus("idle"), 2200);
+    } catch {
+      setStorageError("Không thể tạo link chia sẻ lúc này. Vui lòng thử lại.");
+      setShareStatus("idle");
     }
   };
 
@@ -395,6 +588,7 @@ export function TripPlanner() {
     if (trip.id === id) {
       setTrip(next[0] ?? createEmptyTrip());
     }
+    void deleteCloudTrip(id);
   };
 
   const handleAddStop = useCallback((place: PlaceSearchResult) => {
@@ -536,55 +730,38 @@ export function TripPlanner() {
                 />
               </label>
 
-              <label className="meta-chip">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="10" />
-                  <polyline points="12 6 12 12 16 14" />
-                </svg>
-                <span>Xuất phát</span>
-                <input
-                  type="time"
-                  aria-label="Giờ xuất phát"
-                  value={trip.departureTime}
-                  onChange={(e) => setTrip((prev) => ({ ...prev, departureTime: e.target.value }))}
-                />
-              </label>
+              <Time24Picker
+                value={trip.departureTime}
+                onChange={(nextHHMM) =>
+                  setTrip((prev) => ({ ...prev, departureTime: nextHHMM }))
+                }
+                ariaLabel="Giờ xuất phát"
+                prefixLabel="Xuất phát"
+              />
 
-              <label className="meta-chip">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2Z" />
-                </svg>
-                <select
-                  aria-label="Loại hình chuyến đi"
-                  value={trip.tripType}
-                  onChange={(e) =>
-                    setTrip((prev) => ({ ...prev, tripType: e.target.value as TripType }))
-                  }
-                >
-                  {TRIP_TYPES.map((type) => (
-                    <option key={type} value={type}>
-                      {type}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <GlassSelect<TripType>
+                variant="chip"
+                ariaLabel="Loại hình chuyến đi"
+                value={trip.tripType}
+                options={TRIP_TYPE_OPTIONS}
+                onChange={(nextType) => setTrip((prev) => ({ ...prev, tripType: nextType }))}
+                leadingIcon={
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2Z" />
+                  </svg>
+                }
+              />
 
-              <label className="meta-chip">
-                <TransportIcon mode={trip.transportMode} />
-                <select
-                  aria-label="Phương tiện di chuyển"
-                  value={trip.transportMode}
-                  onChange={(e) =>
-                    setTrip((prev) => ({ ...prev, transportMode: e.target.value as TransportMode }))
-                  }
-                >
-                  {TRANSPORT_MODES.map((mode) => (
-                    <option key={mode} value={mode}>
-                      {TRANSPORT_LABELS[mode]}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <GlassSelect<TransportMode>
+                variant="chip"
+                ariaLabel="Phương tiện di chuyển"
+                value={trip.transportMode}
+                options={TRANSPORT_MODE_OPTIONS}
+                onChange={(nextMode) =>
+                  setTrip((prev) => ({ ...prev, transportMode: nextMode }))
+                }
+                leadingIcon={<TransportIcon mode={trip.transportMode} />}
+              />
             </div>
           </div>
 
@@ -622,7 +799,7 @@ export function TripPlanner() {
                         >
                           <span className="saved-trip-name">{item.name}</span>
                           <span className="saved-trip-meta">
-                            {item.date} · {item.stops.length} điểm
+                            {item.date} · {item.departureTime} · {item.stops.length} điểm
                           </span>
                         </button>
                         <button
@@ -644,11 +821,43 @@ export function TripPlanner() {
               + Tạo mới
             </button>
 
-            <button type="button" className="btn-primary-indigo" onClick={handleSaveTrip}>
+            <button
+              type="button"
+              className="btn-secondary-glass btn-share-route"
+              onClick={() => void handleShareTrip()}
+              disabled={shareStatus === "sharing"}
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="18" cy="5" r="3" />
+                <circle cx="6" cy="12" r="3" />
+                <circle cx="18" cy="19" r="3" />
+                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+              </svg>
+              <span>
+                {shareStatus === "copied"
+                  ? "Đã copy link ✓"
+                  : shareStatus === "sharing"
+                    ? "Đang tạo link..."
+                    : "Chia sẻ"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className="btn-primary-indigo"
+              onClick={() => setIsSaveModalOpen(true)}
+            >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
               </svg>
-              <span>{saveFeedback ? "Đã lưu ✓" : "Lưu chuyến đi"}</span>
+              <span>
+                {saveFeedback === "published"
+                  ? "Đã đăng ✓"
+                  : saveFeedback === "saved"
+                    ? "Đã lưu ✓"
+                    : "Lưu chuyến đi"}
+              </span>
             </button>
           </div>
         </section>
@@ -753,6 +962,17 @@ export function TripPlanner() {
           />
         </section>
       </main>
+
+      <PublishRouteModal
+        isOpen={isSaveModalOpen}
+        onClose={() => setIsSaveModalOpen(false)}
+        mode="save"
+        initialTrip={trip}
+        availableTrips={[trip, ...savedTrips.filter((t) => t.id !== trip.id)]}
+        weatherCache={weatherCache}
+        onSaveLocalTrip={handleCommitSaveTrip}
+        onRequireAuth={openAuthModal}
+      />
     </>
   );
 }

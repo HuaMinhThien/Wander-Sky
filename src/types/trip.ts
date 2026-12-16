@@ -17,6 +17,9 @@ export interface TripStop {
 export interface Trip {
   id: string;
   name: string;
+  description?: string;
+  category?: string;
+  tags?: string[];
   date: string;
   departureTime: string;
   tripType: TripType;

@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import type { DailyWeather, HourlyWeather } from "@/types/weather";
 import { getWeatherIcon } from "@/utils/weatherStatus";
+import { GlassSelect } from "@/components/ui/GlassSelect";
 
 interface HourlyForecastProps {
   hourly: HourlyWeather | null;
@@ -27,26 +27,21 @@ export function HourlyForecast({
   selectedDayIndex,
   onSelectDay,
 }: HourlyForecastProps) {
-  const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDetailsElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener("click", handleClickOutside);
-    return () => document.removeEventListener("click", handleClickOutside);
-  }, []);
-
   const weekdays = daily
     ? daily.time.map((time) =>
         new Date(time).toLocaleDateString("vi-VN", { weekday: "long" })
       )
     : DEFAULT_WEEKDAYS;
 
-  const currentDayLabel = weekdays[selectedDayIndex] ?? weekdays[0] ?? "Thứ Ba";
+  const dayOptions = weekdays.map((day, index) => ({
+    value: index,
+    label: day,
+  }));
+
+  const safeSelectedDay =
+    selectedDayIndex >= 0 && selectedDayIndex < dayOptions.length
+      ? selectedDayIndex
+      : 0;
 
   let hourlyItems: {
     time: string;
@@ -58,13 +53,13 @@ export function HourlyForecast({
 
   if (hourly) {
     const currentHour = new Date().getHours();
-    const dayStart = selectedDayIndex * 24;
+    const dayStart = safeSelectedDay * 24;
     const dayTimes = hourly.time.slice(dayStart, dayStart + 24);
 
     hourlyItems = dayTimes.map((time, i) => {
       const idx = dayStart + i;
       const hour = new Date(time).getHours();
-      const isNow = selectedDayIndex === 0 && hour === currentHour;
+      const isNow = safeSelectedDay === 0 && hour === currentHour;
       return {
         time,
         temp: Math.round(hourly.temperature_2m[idx] ?? 0),
@@ -80,36 +75,14 @@ export function HourlyForecast({
       <div className="sec3-title">
         <h3>Dự báo theo giờ</h3>
 
-        <details className="drop-day" ref={dropdownRef} open={isOpen}>
-          <summary
-            className="select-day"
-            onClick={(e) => {
-              e.preventDefault();
-              setIsOpen((prev) => !prev);
-            }}
-          >
-            {currentDayLabel}
-            <img
-              src="/images/icon-dropdown.svg"
-              alt=""
-              style={{ height: "10px" }}
-            />
-          </summary>
-          <ul className="sec3-select-day">
-            {weekdays.map((day, index) => (
-              <li
-                key={`${day}-${index}`}
-                className={`day${index === selectedDayIndex ? " is-selected" : ""}`}
-                onClick={() => {
-                  onSelectDay(index);
-                  setIsOpen(false);
-                }}
-              >
-                {day}
-              </li>
-            ))}
-          </ul>
-        </details>
+        <GlassSelect<number>
+          value={safeSelectedDay}
+          options={dayOptions}
+          onChange={onSelectDay}
+          ariaLabel="Chọn ngày dự báo theo giờ"
+          variant="chip"
+          className="hourly-day-select"
+        />
       </div>
 
       <div className="sec3-hourly">

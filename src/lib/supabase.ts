@@ -8,7 +8,18 @@ let client: SupabaseClient | null = null;
 export function getSupabaseClient(): SupabaseClient | null {
   if (!supabaseUrl || !supabaseKey) return null;
   if (!client) {
-    client = createClient(supabaseUrl, supabaseKey);
+    client = createClient(supabaseUrl, supabaseKey, {
+      auth: {
+        detectSessionInUrl: true,
+        persistSession: true,
+        autoRefreshToken: true,
+      },
+    });
+    client.auth.onAuthStateChange(() => {
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("weather-app:auth-changed"));
+      }
+    });
   }
   return client;
 }
