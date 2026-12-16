@@ -45,7 +45,7 @@ body::after {
 
 header {
     display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
     gap: 16px;
     top: 0;
@@ -63,6 +63,8 @@ header {
     justify-self: start;
     display: inline-flex;
     align-items: center;
+    min-width: 0;
+    flex-shrink: 0;
 }
 
 .header-logo img {
@@ -72,9 +74,11 @@ header {
 }
 
 .header-nav {
+    justify-self: center;
     display: inline-flex;
     align-items: center;
     gap: 4px;
+    max-width: 100%;
     background: rgba(255, 255, 255, 0.06);
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 16px;
@@ -122,24 +126,42 @@ header {
     justify-content: flex-end;
     gap: 10px;
     min-width: 0;
+    flex-wrap: nowrap;
 }
 
 .settings-dropdown {
     position: relative;
+    flex-shrink: 0;
 }
 
 #settings {
     display: flex;
     align-items: center;
     justify-content: space-around;
-    gap: 10px;
-    border-radius: 5px;
+    gap: 8px;
+    border-radius: 12px;
     padding: 8px 12px;
-    background-color: hsl(243, 27%, 20%);
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(12px);
     color: #fff;
     font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
     cursor: pointer;
     list-style: none;
+    transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+#settings:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(129, 140, 248, 0.45);
+}
+
+#settings:focus-visible {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
 }
 
 #settings::-webkit-details-marker {
@@ -152,15 +174,16 @@ header {
 
 .settings-content {
     position: absolute;
-    top: 130%;
+    top: calc(100% + 8px);
     right: 0;
-    background: #242444;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 10px;
-    padding: 10px;
-    min-width: 170px;
+    background: #0b0e42f2;
+    backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 14px;
+    padding: 8px;
+    min-width: 176px;
     z-index: 100;
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.55);
 }
 
 .btn-settings-action {
@@ -889,6 +912,13 @@ button.sec2-daily-box:focus-visible {
     gap: 12px;
 }
 
+.hourly-day-select {
+    min-width: 132px;
+    border-radius: 12px;
+    padding: 8px 13px;
+    justify-content: space-between;
+}
+
 .drop-day {
     position: relative;
 }
@@ -1106,15 +1136,20 @@ button.sec2-daily-box:focus-visible {
 }
 
 /* Tablet & smaller laptops */
-@media (max-width: 1024px) {
+@media (max-width: 1120px) {
     header {
-        grid-template-columns: auto auto auto;
+        display: flex;
+        align-items: center;
         justify-content: space-between;
         gap: 12px;
     }
 
+    .header-logo img {
+        height: 30px;
+    }
+
     .header-nav-tab {
-        padding: 8px 12px;
+        padding: 7px 11px;
         gap: 6px;
         font-size: 13px;
     }
@@ -1127,7 +1162,9 @@ button.sec2-daily-box:focus-visible {
     .header-right {
         gap: 8px;
     }
+}
 
+@media (max-width: 1024px) {
     main {
         grid-template-columns: minmax(0, 1fr);
         gap: 20px;
