@@ -473,6 +473,18 @@
   white-space: nowrap;
 }
 
+.card-category-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(68, 85, 218, 0.22);
+  border: 1px solid rgba(129, 140, 248, 0.4);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  color: #c7d2fe;
+  white-space: nowrap;
+}
+
 .card-tag-btn {
   padding: 4px 10px;
   border-radius: 999px;
@@ -541,6 +553,37 @@
 
 .card-reaction-btn.is-bookmarked {
   color: #38bdf8;
+}
+
+.card-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.card-delete-btn {
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.65);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.card-delete-btn:hover {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fecaca;
+}
+
+.card-delete-btn.is-confirm {
+  background: rgba(239, 68, 68, 0.25);
+  border-color: rgba(248, 113, 113, 0.7);
+  color: #fee2e2;
 }
 
 .card-use-btn {
