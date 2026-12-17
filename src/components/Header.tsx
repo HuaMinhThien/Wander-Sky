@@ -29,8 +29,19 @@ export function Header({ onToggleFavourites }: HeaderProps) {
 
   return (
     <header>
-      <Link href="/" className="header-logo">
-        <img src="/images/logo.svg" alt="Logo Ứng dụng Thời tiết" />
+      <Link href="/" className="header-logo" aria-label="Wander Sky">
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="34"
+          height="34"
+          fill="none"
+          viewBox="0 0 40 40"
+          aria-hidden="true"
+        >
+          <path fill="#FF820A" d="M25.093 1.054 21.16 0l-3.315 12.37-2.992-11.168-3.933 1.054 3.233 12.066L6.1 6.269l-2.88 2.88 8.834 8.832-11-2.947L0 18.967l12.019 3.22a8.144 8.144 0 1 1 15.869-.011l10.922 2.926 1.054-3.933-12.066-3.233 11-2.947-1.054-3.934-12.066 3.234 8.053-8.053-2.88-2.88-8.71 8.711 2.952-11.013Z"/>
+          <path fill="#FF820A" d="M27.877 22.221a8.127 8.127 0 0 1-2.026 3.733l7.913 7.913 2.88-2.88-8.767-8.766ZM25.771 26.037a8.137 8.137 0 0 1-3.639 2.151l2.88 10.746 3.933-1.054-3.174-11.843ZM21.985 28.227a8.157 8.157 0 0 1-2.033.256c-.753 0-1.481-.102-2.173-.293l-2.881 10.756L18.83 40l3.154-11.773ZM17.64 28.15a8.142 8.142 0 0 1-3.574-2.183L6.133 33.9l2.88 2.88 8.628-8.63ZM14 25.897a8.125 8.125 0 0 1-1.976-3.686L1.066 25.147 2.12 29.08 14 25.897Z"/>
+        </svg>
+        <span className="header-brand-text">Wander Sky</span>
       </Link>
 
       <nav className="header-nav" aria-label="Điều hướng chính">
