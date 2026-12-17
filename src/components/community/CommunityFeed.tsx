@@ -5,7 +5,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { openAuthModal } from "@/components/AuthButton";
 import { Header } from "@/components/Header";
 import { PublishRouteModal } from "@/components/planner/PublishRouteModal";
+import { GlassSelect } from "@/components/ui/GlassSelect";
 import {
+  deleteCommunityRoute,
   fetchCommunityRoutes,
   getCurrentUser,
   listCloudTrips,
@@ -164,6 +166,9 @@ export function CommunityFeed() {
   const [isPublishOpen, setIsPublishOpen] = useState(false);
   const [isPreparingPublish, setIsPreparingPublish] = useState(false);
   const [availableTrips, setAvailableTrips] = useState<Trip[]>([]);
+  const [viewerId, setViewerId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const requestCounterRef = useRef(0);
   const pendingReactionsRef = useRef<Set<string>>(new Set());
@@ -203,12 +208,51 @@ export function CommunityFeed() {
   }, [loadRoutes]);
 
   useEffect(() => {
+    let active = true;
+    const syncViewer = async () => {
+      const user = await getCurrentUser().catch(() => null);
+      if (active) setViewerId(user?.id ?? null);
+    };
+    void syncViewer();
     const handleAuthChanged = () => {
+      void syncViewer();
       void loadRoutes();
     };
     window.addEventListener("weather-app:auth-changed", handleAuthChanged);
-    return () => window.removeEventListener("weather-app:auth-changed", handleAuthChanged);
+    return () => {
+      active = false;
+      window.removeEventListener("weather-app:auth-changed", handleAuthChanged);
+    };
   }, [loadRoutes]);
+
+  useEffect(() => {
+    if (!confirmDeleteId) return;
+    const timer = window.setTimeout(() => setConfirmDeleteId(null), 3200);
+    return () => window.clearTimeout(timer);
+  }, [confirmDeleteId]);
+
+  const handleDeleteRoute = async (routeId: string) => {
+    if (confirmDeleteId !== routeId) {
+      setConfirmDeleteId(routeId);
+      return;
+    }
+    if (deletingId) return;
+    setDeletingId(routeId);
+    setActionError(null);
+    try {
+      const res = await deleteCommunityRoute(routeId);
+      if (!res.ok) {
+        setActionError(res.error ?? "Không thể xóa lộ trình này.");
+        return;
+      }
+      setRoutes((prev) => prev.filter((r) => r.id !== routeId));
+      setConfirmDeleteId(null);
+    } catch {
+      setActionError("Không thể xóa lộ trình lúc này. Vui lòng thử lại.");
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   const handleOpenPublish = async () => {
     if (isPreparingPublish) return;
@@ -424,48 +468,28 @@ export function CommunityFeed() {
             })}
           </div>
 
-          <div className="community-sort-wrap">
-            <svg
-              className="community-sort-icon"
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-            </svg>
-            <select
-              className="community-sort-select"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as CommunitySortOption)}
-              aria-label="Sắp xếp lộ trình"
-            >
-              {SORT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <svg
-              className="community-sort-chevron"
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="m6 9 6 6 6-6" />
-            </svg>
-          </div>
+          <GlassSelect<CommunitySortOption>
+            variant="sort"
+            ariaLabel="Sắp xếp lộ trình"
+            value={sortBy}
+            options={SORT_OPTIONS}
+            onChange={(nextSort) => setSortBy(nextSort)}
+            leadingIcon={
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+              </svg>
+            }
+          />
         </section>
 
         {actionError && (
@@ -642,10 +666,15 @@ export function CommunityFeed() {
                   </div>
 
                   <div className="card-meta-tags">
+                    {route.category && (
+                      <span className="card-category-pill">{route.category}</span>
+                    )}
                     <span className="card-meta-pill">
                       {formatDistance(route.distanceKm)} · {formatDuration(route.durationMinutes)}
                     </span>
-                    <span className="card-meta-pill">{route.stops.length} điểm</span>
+                    <span className="card-meta-pill">
+                      {route.stops.length} điểm · {route.departureTime || "06:30"}
+                    </span>
                     {route.tags.map((rawTag) => {
                       const tagLabel = formatTagLabel(rawTag);
                       return (
@@ -714,13 +743,33 @@ export function CommunityFeed() {
                       </button>
                     </div>
 
-                    <button
-                      type="button"
-                      className="card-use-btn"
-                      onClick={() =>
-                        router.push(`/planner?template=${encodeURIComponent(route.id)}`)
-                      }
-                    >
+                    <div className="card-footer-actions">
+                      {viewerId && route.authorId === viewerId && (
+                        <button
+                          type="button"
+                          className={`card-delete-btn${confirmDeleteId === route.id ? " is-confirm" : ""}`}
+                          disabled={deletingId === route.id}
+                          onClick={() => void handleDeleteRoute(route.id)}
+                          aria-label={
+                            confirmDeleteId === route.id
+                              ? "Xác nhận xóa lộ trình"
+                              : "Xóa lộ trình của bạn"
+                          }
+                        >
+                          {deletingId === route.id
+                            ? "Đang xóa..."
+                            : confirmDeleteId === route.id
+                              ? "Xác nhận?"
+                              : "Xóa"}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="card-use-btn"
+                        onClick={() =>
+                          router.push(`/planner?template=${encodeURIComponent(route.id)}`)
+                        }
+                      >
                       <svg
                         width="14"
                         height="14"
@@ -738,6 +787,7 @@ export function CommunityFeed() {
                       </svg>
                       <span>Dùng mẫu này</span>
                     </button>
+                    </div>
                   </div>
                 </article>
               );
