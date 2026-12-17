@@ -82,7 +82,7 @@ function toUserSummary(user: {
     : { id: user.id, email, displayName };
 }
 
-function mapAuthError(message: string): string {
+export function mapAuthError(message: string): string {
   const lower = message.toLowerCase();
   if (lower.includes("invalid login credentials")) {
     return "Email hoặc mật khẩu chưa chính xác.";
@@ -93,6 +93,14 @@ function mapAuthError(message: string): string {
   if (lower.includes("user already registered")) {
     return "Email này đã được đăng ký. Vui lòng chuyển sang đăng nhập.";
   }
+  if (
+    lower.includes("email rate limit") ||
+    lower.includes("over_email_send_rate_limit") ||
+    lower.includes("rate limit") ||
+    lower.includes("too many requests")
+  ) {
+    return "Vượt giới hạn gửi email xác nhận của Supabase (tối đa 2 email/giờ ở gói Free). Vui lòng đợi hoặc tắt 'Confirm email' trong Supabase Dashboard → Authentication → Providers → Email.";
+  }
   if (lower.includes("password should be at least 6")) {
     return "Mật khẩu cần tối thiểu 6 ký tự.";
   }
@@ -100,13 +108,13 @@ function mapAuthError(message: string): string {
     return "Địa chỉ email không hợp lệ.";
   }
   if (lower.includes("provider is not enabled") || lower.includes("unsupported provider")) {
-    return "Đăng nhập Google chưa được kích hoạt trên hệ thống.";
+    return "Đăng nhập Google chưa được bật trên dự án Supabase. Vào Supabase Dashboard → Authentication → Providers → Google để bật.";
   }
   if (lower.includes("access_denied") || lower.includes("cancel")) {
     return "Bạn đã hủy đăng nhập Google.";
   }
-  if (lower.includes("redirect") && (lower.includes("not allowed") || lower.includes("mismatch"))) {
-    return "Đường dẫn chuyển hướng OAuth chưa được cấp phép.";
+  if (lower.includes("redirect")) {
+    return "Đường dẫn chuyển hướng OAuth chưa được cấp phép trong Supabase Redirect URLs.";
   }
   if (lower.includes("code verifier") || lower.includes("exchange") || lower.includes("oauth")) {
     return "Phiên đăng nhập Google không hợp lệ hoặc đã hết hạn. Vui lòng thử lại.";
@@ -353,6 +361,23 @@ export async function signUpWithEmail(
   return { user: toUserSummary(data.user), error: null };
 }
 
+async function isGoogleProviderEnabled(): Promise<boolean | null> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
+  if (!url || !key) return null;
+  try {
+    const res = await fetch(`${url}/auth/v1/settings`, {
+      headers: { apikey: key },
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { external?: { google?: boolean } };
+    return typeof data?.external?.google === "boolean" ? data.external.google : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function signInWithGoogle(): Promise<{ error: string | null }> {
   const client = getSupabaseClient();
   if (!client) {
@@ -360,6 +385,11 @@ export async function signInWithGoogle(): Promise<{ error: string | null }> {
   }
   if (typeof window === "undefined") {
     return { error: "Không thể khởi tạo đăng nhập Google." };
+  }
+
+  const googleEnabled = await isGoogleProviderEnabled();
+  if (googleEnabled === false) {
+    return { error: mapAuthError("Unsupported provider: provider is not enabled") };
   }
 
   const redirectTo = window.location.origin + window.location.pathname + window.location.search;

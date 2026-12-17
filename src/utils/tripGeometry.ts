@@ -8,6 +8,38 @@ export const TRANSPORT_LABELS: Record<TransportMode, string> = {
   walk: "Đi bộ",
 };
 
+const GOOGLE_TRAVEL_MODES: Record<TransportMode, string> = {
+  car: "driving",
+  motorbike: "driving",
+  bike: "bicycling",
+  walk: "walking",
+};
+
+export function buildGoogleMapsDirectionsUrl(
+  stops: TripStop[],
+  mode: TransportMode
+): string | null {
+  if (stops.length < 2) return null;
+  const origin = stops[0]!;
+  const destination = stops[stops.length - 1]!;
+  const params = new URLSearchParams({
+    api: "1",
+    origin: `${origin.lat},${origin.lon}`,
+    destination: `${destination.lat},${destination.lon}`,
+    travelmode: GOOGLE_TRAVEL_MODES[mode],
+  });
+  if (stops.length > 2) {
+    params.set(
+      "waypoints",
+      stops
+        .slice(1, -1)
+        .map((s) => `${s.lat},${s.lon}`)
+        .join("|")
+    );
+  }
+  return `https://www.google.com/maps/dir/?${params.toString()}`;
+}
+
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const toRad = (deg: number) => (deg * Math.PI) / 180;
   const dLat = toRad(lat2 - lat1);

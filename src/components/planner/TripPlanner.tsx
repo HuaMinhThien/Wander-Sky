@@ -37,6 +37,7 @@ import type { PlaceSearchResult, TransportMode, Trip, TripStop, TripType } from 
 import type { WeatherResponse } from "@/types/weather";
 import {
   TRANSPORT_LABELS,
+  buildGoogleMapsDirectionsUrl,
   computeTripSchedule,
   formatDistance,
   formatDuration,
@@ -500,6 +501,11 @@ export function TripPlanner() {
       savedTrip: Trip,
       options: { publishToCommunity: boolean }
     ) => {
+      if (savedTrip.stops.length < 2) {
+        setStorageError("Cần ít nhất 2 điểm dừng (điểm bắt đầu 1 và điểm đến 2) để lưu chuyến đi.");
+        return;
+      }
+
       let finalized: Trip = {
         ...savedTrip,
         name: savedTrip.name.trim() || "Chuyến đi chưa đặt tên",
@@ -694,6 +700,11 @@ export function TripPlanner() {
     [trip.stops, trip.departureTime, trip.transportMode, activeRoadRoute]
   );
 
+  const googleMapsUrl = useMemo(
+    () => buildGoogleMapsDirectionsUrl(trip.stops, trip.transportMode),
+    [trip.stops, trip.transportMode]
+  );
+
   const focusMapSearch = () => {
     searchInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
     window.setTimeout(() => searchInputRef.current?.focus(), 180);
@@ -823,6 +834,28 @@ export function TripPlanner() {
 
             <button
               type="button"
+              className="btn-secondary-glass"
+              disabled={!googleMapsUrl}
+              title={
+                googleMapsUrl
+                  ? "Mở lộ trình chỉ đường trên Google Maps"
+                  : "Cần ít nhất 2 điểm dừng để mở Google Maps"
+              }
+              onClick={() => {
+                if (googleMapsUrl) {
+                  window.open(googleMapsUrl, "_blank", "noopener,noreferrer");
+                }
+              }}
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+                <circle cx="12" cy="10" r="3" />
+              </svg>
+              <span>Mở Google Maps</span>
+            </button>
+
+            <button
+              type="button"
               className="btn-secondary-glass btn-share-route"
               onClick={() => void handleShareTrip()}
               disabled={shareStatus === "sharing"}
@@ -846,7 +879,20 @@ export function TripPlanner() {
             <button
               type="button"
               className="btn-primary-indigo"
-              onClick={() => setIsSaveModalOpen(true)}
+              disabled={trip.stops.length < 2}
+              title={
+                trip.stops.length < 2
+                  ? "Cần ít nhất 2 điểm dừng (điểm bắt đầu 1 và điểm đến 2) để lưu chuyến đi"
+                  : "Lưu hoặc đăng chuyến đi"
+              }
+              onClick={() => {
+                if (trip.stops.length < 2) {
+                  setStorageError("Cần ít nhất 2 điểm dừng (điểm bắt đầu 1 và điểm đến 2) để lưu chuyến đi.");
+                  return;
+                }
+                setStorageError(null);
+                setIsSaveModalOpen(true);
+              }}
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
