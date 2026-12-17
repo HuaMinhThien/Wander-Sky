@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Ứng dụng Thời tiết",
-  description: "Ứng dụng dự báo thời tiết được xây dựng với Next.js",
+  title: "Wander Sky",
+  description: "Wander Sky — Dự báo thời tiết, lập lộ trình và chia sẻ hành trình theo thời tiết",
   icons: {
     icon: "/images/favicon-32x32.png",
   },
