@@ -980,6 +980,12 @@ export function TripPlanner() {
               + Thêm điểm dừng hoặc chọn trên bản đồ
             </button>
 
+            {trip.stops.length === 1 && (
+              <p className="route-min-hint">
+                Thêm ít nhất 1 điểm nữa để vẽ tuyến đường, lưu chuyến đi và mở Google Maps.
+              </p>
+            )}
+
             <div className="route-summary">
               <div className="summary-stat">
                 <span className="summary-label">Quãng đường</span>

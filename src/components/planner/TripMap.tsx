@@ -161,9 +161,15 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef }: TripMap
           ? routePath
           : stops.map((s) => [s.lat, s.lon] as [number, number]);
       L.polyline(path, {
-        color: "#38bdf8",
-        weight: 4,
-        opacity: 0.92,
+        color: "#0f4c81",
+        weight: 7,
+        opacity: 0.35,
+        lineJoin: "round",
+      }).addTo(group);
+      L.polyline(path, {
+        color: "#1a73e8",
+        weight: 4.5,
+        opacity: 0.96,
         lineJoin: "round",
       }).addTo(group);
     }
@@ -417,6 +423,7 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef }: TripMap
           type="button"
           className="map-ctrl-btn"
           aria-label="Phóng to"
+          title="Phóng to"
           onClick={() => mapInstanceRef.current?.zoomIn()}
         >
           +
@@ -425,10 +432,33 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef }: TripMap
           type="button"
           className="map-ctrl-btn"
           aria-label="Thu nhỏ"
+          title="Thu nhỏ"
           onClick={() => mapInstanceRef.current?.zoomOut()}
         >
           −
         </button>
+        {stops.length > 0 && (
+          <button
+            type="button"
+            className="map-ctrl-btn"
+            aria-label="Thu gọn toàn lộ trình"
+            title="Thu gọn toàn lộ trình"
+            onClick={() => {
+              const map = mapInstanceRef.current;
+              if (!map) return;
+              if (stops.length === 1 && stops[0]) {
+                map.setView([stops[0].lat, stops[0].lon], 13, { animate: true });
+              } else {
+                const bounds = L.latLngBounds(stops.map((s) => [s.lat, s.lon] as [number, number]));
+                map.fitBounds(bounds, { padding: [56, 56], maxZoom: 14, animate: true });
+              }
+            }}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+            </svg>
+          </button>
+        )}
         <button
           type="button"
           className="map-ctrl-btn map-ctrl-locate"
