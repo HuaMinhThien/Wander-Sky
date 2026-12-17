@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import "@/components/auth.css";
 import {
   getCurrentUser,
+  mapAuthError,
   signInWithEmail,
   signInWithGoogle,
   signOut,
@@ -27,22 +28,6 @@ function getInitials(name: string): string {
   if (!first) return "U";
   if (parts.length === 1 || !last) return first.slice(0, 2).toUpperCase();
   return `${first.charAt(0)}${last.charAt(0)}`.toUpperCase();
-}
-
-function mapOAuthUrlError(errorCode: string, description: string): string {
-  const combined = `${errorCode} ${description}`.toLowerCase();
-  if (combined.includes("access_denied") || combined.includes("cancel")) {
-    return "Bạn đã hủy đăng nhập bằng Google.";
-  }
-  if (combined.includes("provider is not enabled") || combined.includes("unsupported_provider")) {
-    return "Đăng nhập Google chưa được kích hoạt trên hệ thống.";
-  }
-  if (combined.includes("redirect")) {
-    return "Đường dẫn chuyển hướng OAuth không hợp lệ.";
-  }
-  return description.trim()
-    ? `Đăng nhập Google thất bại: ${description.trim()}`
-    : "Đăng nhập Google thất bại. Vui lòng thử lại.";
 }
 
 function consumeOAuthUrlError(): string | null {
@@ -80,7 +65,8 @@ function consumeOAuthUrlError(): string | null {
 
   if (!changed) return null;
   window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-  return mapOAuthUrlError(errorCode, errorDescription);
+  const combined = `${errorCode} ${errorDescription}`.trim();
+  return combined ? mapAuthError(combined) : "Đăng nhập Google thất bại. Vui lòng thử lại.";
 }
 
 export function AuthButton() {

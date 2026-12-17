@@ -148,8 +148,13 @@
   backdrop-filter: blur(12px);
 }
 
-.btn-secondary-glass:hover {
+.btn-secondary-glass:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.12);
+}
+
+.btn-secondary-glass:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
 }
 
 .btn-primary-indigo {
