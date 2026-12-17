@@ -393,6 +393,11 @@ export function PublishRouteModal({
     const updatedTrip = buildUpdatedTrip();
     if (!updatedTrip) return;
 
+    if (updatedTrip.stops.length < 2) {
+      setErrorMsg("Cần ít nhất 2 điểm dừng (điểm bắt đầu 1 và điểm đến 2) để lưu chuyến đi.");
+      return;
+    }
+
     setSubmittingAction("save");
     setErrorMsg(null);
     try {
@@ -416,7 +421,7 @@ export function PublishRouteModal({
     if (!updatedTrip) return;
 
     if (updatedTrip.stops.length < 2) {
-      setErrorMsg("Để đăng lên cộng đồng, lộ trình cần tối thiểu 2 điểm dừng.");
+      setErrorMsg("Cần ít nhất 2 điểm dừng (điểm bắt đầu 1 và điểm đến 2) để đăng lộ trình.");
       return;
     }
 
