@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { getLocationCoords, getWeather, reverseGeocode } from "@/services/weatherApi";
+import type { PlaceSearchResult } from "@/types/trip";
 import type { FavouriteLocation, Location, WeatherResponse } from "@/types/weather";
 import { CurrentWeatherCard } from "./CurrentWeatherCard";
 import { DailyForecast } from "./DailyForecast";
@@ -11,6 +12,17 @@ import { HourlyForecast } from "./HourlyForecast";
 import { SearchBar } from "./SearchBar";
 
 const FAVOURITES_STORAGE_KEY = "favorite-locations";
+const LAST_LOCATION_STORAGE_KEY = "weather-last-location";
+const DEFAULT_LOCATION: Location = {
+  name: "TP. Hồ Chí Minh",
+  lat: "10.7769",
+  lon: "106.7009",
+};
+
+interface NoticeState {
+  type: "error" | "info";
+  text: string;
+}
 
 export function WeatherApp() {
   const [location, setLocation] = useState<Location | null>(null);
@@ -19,6 +31,31 @@ export function WeatherApp() {
   const [isLoading, setIsLoading] = useState(false);
   const [showFavourites, setShowFavourites] = useState(false);
   const [favourites, setFavourites] = useState<FavouriteLocation[]>([]);
+  const [notice, setNotice] = useState<NoticeState | null>(null);
+
+  const loadLocationWeather = useCallback(async (target: Location, remember = true) => {
+    setIsLoading(true);
+    setNotice(null);
+    try {
+      const weatherData = await getWeather(target.lat, target.lon);
+      if (!weatherData) {
+        setNotice({ type: "error", text: "Không thể tải dữ liệu thời tiết. Vui lòng thử lại." });
+        return;
+      }
+      setLocation(target);
+      setWeather(weatherData);
+      setSelectedDayIndex(0);
+      if (remember) {
+        try {
+          localStorage.setItem(LAST_LOCATION_STORAGE_KEY, JSON.stringify(target));
+        } catch {
+          // Ignore storage quota errors
+        }
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     try {
@@ -30,7 +67,27 @@ export function WeatherApp() {
     } catch {
       setFavourites([]);
     }
-  }, []);
+
+    let initialTarget = DEFAULT_LOCATION;
+    try {
+      const rawLast = localStorage.getItem(LAST_LOCATION_STORAGE_KEY);
+      if (rawLast) {
+        const parsed = JSON.parse(rawLast) as Partial<Location>;
+        if (parsed.name && parsed.lat && parsed.lon) {
+          initialTarget = { name: parsed.name, lat: parsed.lat, lon: parsed.lon };
+        }
+      }
+    } catch {
+      initialTarget = DEFAULT_LOCATION;
+    }
+    void loadLocationWeather(initialTarget, false);
+  }, [loadLocationWeather]);
+
+  useEffect(() => {
+    if (!notice || notice.type !== "info") return;
+    const timer = window.setTimeout(() => setNotice(null), 3200);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   const persistFavourites = (next: FavouriteLocation[]) => {
     setFavourites(next);
@@ -39,78 +96,61 @@ export function WeatherApp() {
 
   const handleSearch = async (query: string) => {
     setIsLoading(true);
+    setNotice(null);
     try {
       const loc = await getLocationCoords(query);
       if (!loc) {
-        alert("Không tìm thấy địa điểm. Vui lòng thử lại.");
+        setNotice({ type: "error", text: "Không tìm thấy địa điểm. Vui lòng thử lại." });
         return;
       }
-
-      const weatherData = await getWeather(loc.lat, loc.lon);
-      if (!weatherData) {
-        alert("Không thể tải dữ liệu thời tiết. Vui lòng thử lại.");
-        return;
-      }
-
-      setLocation(loc);
-      setWeather(weatherData);
-      setSelectedDayIndex(0);
+      await loadLocationWeather(loc);
     } finally {
       setIsLoading(false);
     }
   };
 
+  const handleSelectPlace = async (place: PlaceSearchResult) => {
+    await loadLocationWeather({
+      name: place.name,
+      lat: String(place.lat),
+      lon: String(place.lon),
+    });
+  };
+
   const handleUseCurrentLocation = () => {
     if (!navigator.geolocation) {
-      alert("Trình duyệt không hỗ trợ định vị.");
+      setNotice({ type: "error", text: "Trình duyệt không hỗ trợ định vị." });
       return;
     }
 
     setIsLoading(true);
+    setNotice(null);
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         try {
           const { latitude: lat, longitude: lon } = pos.coords;
-          const [place, weatherData] = await Promise.all([
-            reverseGeocode(lat, lon),
-            getWeather(String(lat), String(lon)),
-          ]);
-
-          if (!weatherData) {
-            alert("Không thể tải dữ liệu thời tiết. Vui lòng thử lại.");
-            return;
-          }
-
-          setLocation({
+          const place = await reverseGeocode(lat, lon);
+          await loadLocationWeather({
             name: place.name,
             lat: String(lat),
             lon: String(lon),
           });
-          setWeather(weatherData);
-          setSelectedDayIndex(0);
         } finally {
           setIsLoading(false);
         }
       },
       () => {
         setIsLoading(false);
-        alert("Không thể lấy vị trí hiện tại. Vui lòng kiểm tra quyền truy cập vị trí.");
+        setNotice({
+          type: "error",
+          text: "Không thể lấy vị trí hiện tại. Vui lòng kiểm tra quyền truy cập vị trí.",
+        });
       }
     );
   };
 
   const handleSelectFavourite = async (fav: FavouriteLocation) => {
-    setIsLoading(true);
-    try {
-      const weatherData = await getWeather(fav.lat, fav.lon);
-      if (!weatherData) return;
-
-      setLocation({ name: fav.name, lat: fav.lat, lon: fav.lon });
-      setWeather(weatherData);
-      setSelectedDayIndex(0);
-    } finally {
-      setIsLoading(false);
-    }
+    await loadLocationWeather({ name: fav.name, lat: fav.lat, lon: fav.lon });
   };
 
   const handleAddFavourite = () => {
@@ -118,14 +158,14 @@ export function WeatherApp() {
     const name = location.name || "Địa điểm không xác định";
     const exists = favourites.some((item) => item.name === name);
     if (exists) {
-      alert(`Địa điểm "${name}" đã có trong danh sách yêu thích!`);
+      setNotice({ type: "info", text: `Địa điểm "${name}" đã có trong danh sách yêu thích.` });
       return;
     }
 
     const next = [...favourites, { name, lat: location.lat, lon: location.lon }];
     persistFavourites(next);
     setShowFavourites(true);
-    alert(`Đã thêm "${name}" vào danh sách yêu thích!`);
+    setNotice({ type: "info", text: `Đã thêm "${name}" vào danh sách yêu thích.` });
   };
 
   const handleDeleteFavourite = (index: number) => {
@@ -172,9 +212,27 @@ export function WeatherApp() {
 
         <SearchBar
           onSearch={handleSearch}
+          onSelectPlace={handleSelectPlace}
           onUseCurrentLocation={handleUseCurrentLocation}
           isLoading={isLoading}
         />
+
+        {notice && (
+          <div
+            className={`weather-notice-banner is-${notice.type}`}
+            role={notice.type === "error" ? "alert" : "status"}
+          >
+            <span>{notice.text}</span>
+            <button
+              type="button"
+              className="weather-notice-close"
+              onClick={() => setNotice(null)}
+              aria-label="Đóng thông báo"
+            >
+              ×
+            </button>
+          </div>
+        )}
 
         <FavouriteList
           favourites={favourites}
