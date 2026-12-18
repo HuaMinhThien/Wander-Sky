@@ -54,7 +54,7 @@ header {
     padding: 16px 0;
     width: min(1300px, 92%);
     z-index: 1100;
-    background: rgba(3, 1, 45, 0.78);
+    background: transparent;
     backdrop-filter: blur(12px);
 }
 
