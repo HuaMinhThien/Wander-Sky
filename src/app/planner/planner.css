@@ -754,6 +754,13 @@
   text-align: center;
 }
 
+.map-search-status.is-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
 .map-search-item {
   display: flex;
   align-items: center;
@@ -1052,6 +1059,67 @@
   color: rgba(255, 255, 255, 0.72);
   font-size: 13px;
   line-height: 1.45;
+}
+
+.rec-loading {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 14px;
+}
+
+.rec-loading-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #bae6fd;
+  font-weight: 500;
+}
+
+.rec-spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid rgba(125, 211, 252, 0.28);
+  border-top-color: #38bdf8;
+  animation: recSpin 0.75s linear infinite;
+  flex-shrink: 0;
+}
+
+.rec-skeleton-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rec-skeleton-card {
+  height: 68px;
+  border-radius: 12px;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.04) 25%,
+    rgba(125, 211, 252, 0.11) 50%,
+    rgba(255, 255, 255, 0.04) 75%
+  );
+  background-size: 200% 100%;
+  animation: recShimmer 1.3s ease-in-out infinite;
+}
+
+@keyframes recSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes recShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }
 
 .rec-list {

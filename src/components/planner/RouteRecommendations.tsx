@@ -334,7 +334,16 @@ export function RouteRecommendations({
           Thêm ít nhất 2 điểm dừng để nhận gợi ý dọc tuyến đường
         </p>
       ) : isLoading && recommendations.length === 0 ? (
-        <p className="rec-loading">Đang tìm địa điểm phù hợp dọc tuyến...</p>
+        <div className="rec-loading" role="status" aria-live="polite">
+          <div className="rec-loading-head">
+            <span className="rec-spinner" aria-hidden="true" />
+            <span>Đang tìm địa điểm phù hợp dọc tuyến...</span>
+          </div>
+          <div className="rec-skeleton-list" aria-hidden="true">
+            <div className="rec-skeleton-card" />
+            <div className="rec-skeleton-card" />
+          </div>
+        </div>
       ) : recommendations.length === 0 ? (
         <p className="rec-empty">
           Chưa tìm thấy điểm gợi ý nổi bật trong bán kính {radiusMeters >= 1000 ? `${radiusMeters / 1000}km` : `${radiusMeters}m`}.
