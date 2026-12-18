@@ -4,7 +4,7 @@
   align-items: stretch;
   gap: 20px;
   width: min(1300px, 92%);
-  margin: 90px auto 36px;
+  margin: 20px auto 36px;
 }
 
 .planner-title-row {
@@ -881,24 +881,321 @@
   font-weight: 600;
 }
 
+/* Planner Tabs (Desktop panel switcher & Mobile 3-tab bar) */
+.planner-mobile-tabs {
+  display: none;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(16px);
+}
+
+.planner-mobile-tab,
+.route-panel-tab {
+  min-height: 38px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.planner-mobile-tab:hover,
+.route-panel-tab:hover {
+  color: #ffffff;
+}
+
+.planner-mobile-tab:focus-visible,
+.route-panel-tab:focus-visible,
+.rec-radius-pill:focus-visible,
+.rec-add-btn:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+.planner-mobile-tab.is-active,
+.route-panel-tab.is-active {
+  background: #4455da;
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(68, 85, 218, 0.45);
+}
+
+.route-panel-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* Section 6.3 On-route Recommendations */
+.rec-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+
+.rec-header {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rec-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.rec-subtitle {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.rec-radius-pills {
+  display: inline-grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.rec-radius-pill {
+  min-height: 32px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.78);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.rec-radius-pill:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.rec-radius-pill.is-active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #7dd3fc;
+}
+
+.rec-empty,
+.rec-loading {
+  margin: auto 0;
+  padding: 24px 14px;
+  text-align: center;
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.rec-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 440px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.rec-list::-webkit-scrollbar {
+  width: 5px;
+}
+
+.rec-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+}
+
+.rec-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.rec-card:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(56, 189, 248, 0.4);
+}
+
+.rec-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rec-card-title-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rec-card-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+  line-height: 1.3;
+}
+
+.rec-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rec-slot-badge {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.rec-slot-badge.is-ok {
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+}
+
+.rec-slot-badge.is-warn {
+  background: rgba(251, 191, 36, 0.15);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  color: #fde68a;
+}
+
+.rec-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.rec-weather-ok {
+  color: #86efac;
+  font-weight: 500;
+}
+
+.rec-weather-warn {
+  color: #fca5a5;
+  font-weight: 500;
+}
+
+.rec-add-btn {
+  align-self: flex-start;
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(68, 85, 218, 0.25);
+  border: 1px solid rgba(129, 140, 248, 0.45);
+  color: #e0e7ff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.rec-add-btn:hover:not(:disabled) {
+  background: #4455da;
+  border-color: #6366f1;
+  color: #ffffff;
+}
+
+.rec-add-btn.is-added,
+.rec-add-btn:disabled {
+  background: rgba(34, 197, 94, 0.18);
+  border-color: rgba(74, 222, 128, 0.45);
+  color: #86efac;
+  cursor: default;
+}
+
 @media (max-width: 1024px) {
+  .planner-mobile-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .route-panel-tabs {
+    display: none;
+  }
+
   .planner-workspace {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .planner-workspace[data-mobile-tab="itinerary"] .map-stage,
+  .planner-workspace[data-mobile-tab="recommendations"] .map-stage {
+    display: none;
+  }
+
+  .planner-workspace[data-mobile-tab="map"] .route-panel {
+    display: none;
+  }
+
+  .planner-workspace[data-mobile-tab="map"] .map-stage {
+    height: calc(100dvh - 230px);
+    min-height: 400px;
+  }
+
+  .planner-workspace[data-mobile-tab="map"] .map-canvas {
+    height: 100%;
+    min-height: 400px;
   }
 
   .route-panel {
     min-height: auto;
   }
 
+  .rec-list {
+    max-height: none;
+  }
+
   .map-stage,
   .map-canvas {
-    min-height: 420px;
+    min-height: 400px;
   }
 }
 
 @media (max-width: 768px) {
   .planner-main {
-    margin-top: 126px;
+    margin-top: 16px;
   }
 
   .saved-trips-dropdown {

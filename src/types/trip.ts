@@ -35,4 +35,16 @@ export interface PlaceSearchResult {
   lat: number;
   lon: number;
   spaceType: SpaceType;
+  category?: string;
+}
+
+export interface RecommendedPlace {
+  place: PlaceSearchResult;
+  distanceFromRouteKm: number;
+  insertAfterIndex: number;
+  estimatedArrivalTime: string;
+  timeSlotLabel: string;
+  weatherCompatible: boolean;
+  weatherNote: string;
+  score: number;
 }

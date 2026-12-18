@@ -1,6 +1,6 @@
 .community-main {
   width: min(1300px, 92%);
-  margin: 92px auto 48px;
+  margin: 20px auto 48px;
   display: flex;
   flex-direction: column;
   gap: 24px;
@@ -933,7 +933,7 @@
 
 @media (max-width: 768px) {
   .community-main {
-    margin-top: 126px;
+    margin-top: 16px;
   }
 }
 
@@ -959,7 +959,7 @@
 
 @media (max-width: 640px) {
   .community-main {
-    margin-top: 120px;
+    margin-top: 16px;
     gap: 18px;
   }
 

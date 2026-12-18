@@ -46,6 +46,9 @@ import {
 } from "@/utils/tripGeometry";
 import { getWeatherIcon } from "@/utils/weatherStatus";
 import { PublishRouteModal } from "./PublishRouteModal";
+import { RouteRecommendations } from "./RouteRecommendations";
+
+type PlannerTab = "itinerary" | "recommendations" | "map";
 
 const TripMap = dynamic(() => import("./TripMap").then((m) => m.TripMap), {
   ssr: false,
@@ -407,6 +410,7 @@ export function TripPlanner() {
   const [storageError, setStorageError] = useState<string | null>(null);
   const [roadRoute, setRoadRoute] = useState<{ key: string; data: RoadRouteResult } | null>(null);
   const [weatherCache, setWeatherCache] = useState<Record<string, WeatherResponse | null>>({});
+  const [activeTab, setActiveTab] = useState<PlannerTab>("itinerary");
 
   const savedMenuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -597,7 +601,7 @@ export function TripPlanner() {
     void deleteCloudTrip(id);
   };
 
-  const handleAddStop = useCallback((place: PlaceSearchResult) => {
+  const handleAddStop = useCallback((place: PlaceSearchResult, insertAfterIndex?: number) => {
     const newStop: TripStop = {
       id: `${place.id}-${crypto.randomUUID().slice(0, 6)}`,
       name: place.name,
@@ -607,7 +611,18 @@ export function TripPlanner() {
       stayMinutes: 30,
       spaceType: place.spaceType,
     };
-    setTrip((prev) => ({ ...prev, stops: [...prev.stops, newStop] }));
+    setTrip((prev) => {
+      if (
+        typeof insertAfterIndex === "number" &&
+        insertAfterIndex >= 0 &&
+        insertAfterIndex < prev.stops.length
+      ) {
+        const nextStops = [...prev.stops];
+        nextStops.splice(insertAfterIndex + 1, 0, newStop);
+        return { ...prev, stops: nextStops };
+      }
+      return { ...prev, stops: [...prev.stops, newStop] };
+    });
   }, []);
 
   const handleChangeStay = useCallback((id: string, stayMinutes: number) => {
@@ -706,8 +721,11 @@ export function TripPlanner() {
   );
 
   const focusMapSearch = () => {
-    searchInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-    window.setTimeout(() => searchInputRef.current?.focus(), 180);
+    setActiveTab("map");
+    window.setTimeout(() => {
+      searchInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      searchInputRef.current?.focus();
+    }, 180);
   };
 
   return (
@@ -914,96 +932,162 @@ export function TripPlanner() {
           </p>
         )}
 
-        <section className="planner-workspace">
+        <div className="planner-mobile-tabs" role="tablist" aria-label="Chế độ xem lập lộ trình">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "itinerary"}
+            className={`planner-mobile-tab ${activeTab === "itinerary" ? "is-active" : ""}`}
+            onClick={() => setActiveTab("itinerary")}
+          >
+            Lộ trình ({trip.stops.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "recommendations"}
+            className={`planner-mobile-tab ${activeTab === "recommendations" ? "is-active" : ""}`}
+            onClick={() => setActiveTab("recommendations")}
+          >
+            Gợi ý
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "map"}
+            className={`planner-mobile-tab ${activeTab === "map" ? "is-active" : ""}`}
+            onClick={() => setActiveTab("map")}
+          >
+            Bản đồ
+          </button>
+        </div>
+
+        <section className="planner-workspace" data-mobile-tab={activeTab}>
           <aside className="route-panel">
-            <div className="route-panel-header">
-              <h2>Lộ trình</h2>
-              <span className="route-count-badge">{trip.stops.length} điểm</span>
+            <div className="route-panel-tabs" role="tablist" aria-label="Bảng lộ trình và gợi ý">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab !== "recommendations"}
+                className={`route-panel-tab ${activeTab !== "recommendations" ? "is-active" : ""}`}
+                onClick={() => setActiveTab("itinerary")}
+              >
+                Lộ trình ({trip.stops.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "recommendations"}
+                className={`route-panel-tab ${activeTab === "recommendations" ? "is-active" : ""}`}
+                onClick={() => setActiveTab("recommendations")}
+              >
+                Gợi ý dọc đường
+              </button>
             </div>
 
-            <div className="route-timeline">
-              {trip.stops.length === 0 ? (
-                <div className="route-empty">
-                  <p>Chưa có điểm dừng nào.</p>
-                  <span>Tìm kiếm trên bản đồ hoặc bấm trực tiếp vào bản đồ để thêm điểm.</span>
+            {activeTab === "recommendations" ? (
+              <RouteRecommendations
+                stops={trip.stops}
+                routePath={activeRoadRoute?.path}
+                tripDate={trip.date}
+                departureTime={trip.departureTime}
+                transportMode={trip.transportMode}
+                schedule={schedule}
+                weatherCache={weatherCache}
+                onAddStop={handleAddStop}
+              />
+            ) : (
+              <>
+                <div className="route-panel-header">
+                  <h2>Lộ trình</h2>
+                  <span className="route-count-badge">{trip.stops.length} điểm</span>
                 </div>
-              ) : (
-                <DndContext
-                  sensors={sensors}
-                  collisionDetection={closestCenter}
-                  onDragEnd={handleDragEnd}
-                >
-                  <SortableContext
-                    items={trip.stops.map((s) => s.id)}
-                    strategy={verticalListSortingStrategy}
-                  >
-                    {trip.stops.map((stop, idx) => {
-                      const leg = schedule.legs[idx];
-                      const weather = weatherCache[coordKey(stop.lat, stop.lon)];
-                      const weatherSlice = sliceStopWeather(
-                        weather?.hourly,
-                        trip.date,
-                        schedule.stopEtaMinutes[idx] ?? 0,
-                        stop.spaceType
-                      );
-                      return (
-                        <div key={stop.id} className="timeline-node">
-                          <SortableStopCard
-                            stop={stop}
-                            index={idx}
-                            timeLabel={schedule.stopLabels[idx] ?? ""}
-                            weatherSlice={weatherSlice}
-                            onChangeStay={handleChangeStay}
-                            onToggleSpace={handleToggleSpace}
-                            onSwitchIndoor={handleSwitchIndoor}
-                            onRemove={handleRemoveStop}
-                          />
 
-                          {leg && (
-                            <div className="route-leg">
-                              <span className="route-leg-line" aria-hidden="true" />
-                              <span className="route-leg-info">
-                                <TransportIcon mode={trip.transportMode} />
-                                {formatDistance(leg.distanceKm)} · {formatDuration(leg.travelMinutes)}
-                              </span>
+                <div className="route-timeline">
+                  {trip.stops.length === 0 ? (
+                    <div className="route-empty">
+                      <p>Chưa có điểm dừng nào.</p>
+                      <span>Tìm kiếm trên bản đồ hoặc bấm trực tiếp vào bản đồ để thêm điểm.</span>
+                    </div>
+                  ) : (
+                    <DndContext
+                      sensors={sensors}
+                      collisionDetection={closestCenter}
+                      onDragEnd={handleDragEnd}
+                    >
+                      <SortableContext
+                        items={trip.stops.map((s) => s.id)}
+                        strategy={verticalListSortingStrategy}
+                      >
+                        {trip.stops.map((stop, idx) => {
+                          const leg = schedule.legs[idx];
+                          const weather = weatherCache[coordKey(stop.lat, stop.lon)];
+                          const weatherSlice = sliceStopWeather(
+                            weather?.hourly,
+                            trip.date,
+                            schedule.stopEtaMinutes[idx] ?? 0,
+                            stop.spaceType
+                          );
+                          return (
+                            <div key={stop.id} className="timeline-node">
+                              <SortableStopCard
+                                stop={stop}
+                                index={idx}
+                                timeLabel={schedule.stopLabels[idx] ?? ""}
+                                weatherSlice={weatherSlice}
+                                onChangeStay={handleChangeStay}
+                                onToggleSpace={handleToggleSpace}
+                                onSwitchIndoor={handleSwitchIndoor}
+                                onRemove={handleRemoveStop}
+                              />
+
+                              {leg && (
+                                <div className="route-leg">
+                                  <span className="route-leg-line" aria-hidden="true" />
+                                  <span className="route-leg-info">
+                                    <TransportIcon mode={trip.transportMode} />
+                                    {formatDistance(leg.distanceKm)} · {formatDuration(leg.travelMinutes)}
+                                  </span>
+                                </div>
+                              )}
                             </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </SortableContext>
-                </DndContext>
-              )}
-            </div>
+                          );
+                        })}
+                      </SortableContext>
+                    </DndContext>
+                  )}
+                </div>
 
-            <button type="button" className="btn-add-stop-dashed" onClick={focusMapSearch}>
-              + Thêm điểm dừng hoặc chọn trên bản đồ
-            </button>
+                <button type="button" className="btn-add-stop-dashed" onClick={focusMapSearch}>
+                  + Thêm điểm dừng hoặc chọn trên bản đồ
+                </button>
 
-            {trip.stops.length === 1 && (
-              <p className="route-min-hint">
-                Thêm ít nhất 1 điểm nữa để vẽ tuyến đường, lưu chuyến đi và mở Google Maps.
-              </p>
+                {trip.stops.length === 1 && (
+                  <p className="route-min-hint">
+                    Thêm ít nhất 1 điểm nữa để vẽ tuyến đường, lưu chuyến đi và mở Google Maps.
+                  </p>
+                )}
+
+                <div className="route-summary">
+                  <div className="summary-stat">
+                    <span className="summary-label">Quãng đường</span>
+                    <strong className="summary-value">
+                      {trip.stops.length >= 2 ? formatDistance(schedule.totalDistanceKm) : "0 km"}
+                    </strong>
+                  </div>
+                  <div className="summary-stat">
+                    <span className="summary-label">Thời gian đi</span>
+                    <strong className="summary-value">
+                      {trip.stops.length >= 2 ? formatDuration(schedule.totalTravelMinutes) : "0p"}
+                    </strong>
+                  </div>
+                  <div className="summary-stat">
+                    <span className="summary-label">Điểm dừng</span>
+                    <strong className="summary-value">{trip.stops.length} điểm</strong>
+                  </div>
+                </div>
+              </>
             )}
-
-            <div className="route-summary">
-              <div className="summary-stat">
-                <span className="summary-label">Quãng đường</span>
-                <strong className="summary-value">
-                  {trip.stops.length >= 2 ? formatDistance(schedule.totalDistanceKm) : "0 km"}
-                </strong>
-              </div>
-              <div className="summary-stat">
-                <span className="summary-label">Thời gian đi</span>
-                <strong className="summary-value">
-                  {trip.stops.length >= 2 ? formatDuration(schedule.totalTravelMinutes) : "0p"}
-                </strong>
-              </div>
-              <div className="summary-stat">
-                <span className="summary-label">Điểm dừng</span>
-                <strong className="summary-value">{trip.stops.length} điểm</strong>
-              </div>
-            </div>
           </aside>
 
           <TripMap
@@ -1011,6 +1095,7 @@ export function TripPlanner() {
             routePath={activeRoadRoute?.path}
             onAddStop={handleAddStop}
             searchInputRef={searchInputRef}
+            isVisible={activeTab === "map"}
           />
         </section>
       </main>

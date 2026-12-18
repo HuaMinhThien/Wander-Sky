@@ -14,6 +14,7 @@ const reverseCache = new Map<string, CacheEntry<PlaceSearchResult>>();
 const coordsCache = new Map<string, CacheEntry<Location>>();
 const weatherCache = new Map<string, CacheEntry<WeatherResponse>>();
 const routeCache = new Map<string, CacheEntry<RoadRouteResult>>();
+const onRouteCache = new Map<string, CacheEntry<PlaceSearchResult[]>>();
 const weatherInFlight = new Map<string, Promise<WeatherResponse | null>>();
 
 function getCached<T>(cache: Map<string, CacheEntry<T>>, key: string): T | undefined {
@@ -421,5 +422,125 @@ export async function fetchRoadRoute(
   } catch (error) {
     if (isAbortError(error)) return null;
     return null;
+  }
+}
+
+interface OverpassElement {
+  type: "node" | "way" | "relation";
+  id: number;
+  lat?: number;
+  lon?: number;
+  center?: { lat: number; lon: number };
+  tags?: Record<string, string>;
+}
+
+const ON_ROUTE_INDOOR = new Set([
+  "restaurant",
+  "cafe",
+  "fast_food",
+  "museum",
+  "mall",
+  "cinema",
+]);
+
+function sampleRouteWaypoints(
+  waypoints: Array<{ lat: number; lon: number }>,
+  maxPoints = 8
+): Array<{ lat: number; lon: number }> {
+  if (waypoints.length <= maxPoints) return waypoints;
+  const sampled: Array<{ lat: number; lon: number }> = [];
+  for (let i = 0; i < maxPoints; i++) {
+    const idx = Math.round((i * (waypoints.length - 1)) / (maxPoints - 1));
+    const pt = waypoints[idx];
+    if (pt) sampled.push(pt);
+  }
+  return sampled;
+}
+
+/**
+ * Discovers POIs along a route polyline/waypoints via Overpass API within `radiusMeters` (500-2000m).
+ * Caches by rounded route key and returns [] gracefully on network/timeout errors.
+ */
+export async function searchOnRoutePlaces(
+  waypoints: Array<{ lat: number; lon: number }>,
+  radiusMeters = 1000,
+  signal?: AbortSignal
+): Promise<PlaceSearchResult[]> {
+  if (waypoints.length === 0) return [];
+
+  const radius = Math.max(200, Math.min(2500, Math.round(radiusMeters)));
+  const sampled = sampleRouteWaypoints(waypoints, 8);
+  const routeKey = `${radius}@${sampled.map((p) => `${p.lat.toFixed(3)},${p.lon.toFixed(3)}`).join(";")}`;
+  const cached = getCached(onRouteCache, routeKey);
+  if (cached) return cached;
+
+  const polyCoords = sampled.map((p) => `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`).join(",");
+  const query = `[out:json][timeout:10];
+(
+  nwr["amenity"~"^(restaurant|cafe|fast_food|cinema)$"](around:${radius},${polyCoords});
+  nwr["tourism"~"^(museum|viewpoint|attraction)$"](around:${radius},${polyCoords});
+  nwr["leisure"="park"](around:${radius},${polyCoords});
+  nwr["shop"="mall"](around:${radius},${polyCoords});
+);
+out center 50;`;
+
+  const controller = new AbortController();
+  const timeoutId = globalThis.setTimeout(() => controller.abort(), 12_000);
+  const onAbort = () => controller.abort();
+  signal?.addEventListener("abort", onAbort, { once: true });
+
+  try {
+    const res = await fetch("https://overpass-api.de/api/interpreter", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+      body: `data=${encodeURIComponent(query)}`,
+      signal: controller.signal,
+    });
+    if (!res.ok) return [];
+
+    const data = (await res.json()) as { elements?: OverpassElement[] };
+    if (!Array.isArray(data.elements)) return [];
+
+    const seenIds = new Set<string>();
+    const results: PlaceSearchResult[] = [];
+
+    for (const el of data.elements) {
+      const lat = el.lat ?? el.center?.lat;
+      const lon = el.lon ?? el.center?.lon;
+      const name = el.tags?.name?.trim();
+      if (!name || lat === undefined || lon === undefined) continue;
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+
+      const id = `osm-${el.type}-${el.id}`;
+      if (seenIds.has(id)) continue;
+      seenIds.add(id);
+
+      const category =
+        el.tags?.amenity ?? el.tags?.tourism ?? el.tags?.leisure ?? el.tags?.shop ?? "attraction";
+      const addrParts = [
+        el.tags?.["addr:housenumber"],
+        el.tags?.["addr:street"],
+        el.tags?.["addr:subdistrict"] ?? el.tags?.["addr:district"],
+        el.tags?.["addr:city"],
+      ].filter(Boolean);
+
+      results.push({
+        id,
+        name,
+        displayName: addrParts.length > 0 ? `${name}, ${addrParts.join(", ")}` : name,
+        lat,
+        lon,
+        spaceType: ON_ROUTE_INDOOR.has(category) ? "indoor" : "outdoor",
+        category,
+      });
+    }
+
+    setCached(onRouteCache, routeKey, results, 10 * 60_000);
+    return results;
+  } catch {
+    return [];
+  } finally {
+    globalThis.clearTimeout(timeoutId);
+    signal?.removeEventListener("abort", onAbort);
   }
 }

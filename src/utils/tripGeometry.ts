@@ -40,7 +40,7 @@ export function buildGoogleMapsDirectionsUrl(
   return `https://www.google.com/maps/dir/?${params.toString()}`;
 }
 
-function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const toRad = (deg: number) => (deg * Math.PI) / 180;
   const dLat = toRad(lat2 - lat1);
   const dLon = toRad(lon2 - lon1);
@@ -73,7 +73,7 @@ function parseClockMinutes(hhmm: string): number {
   return Math.max(0, Math.min(23, h)) * 60 + Math.max(0, Math.min(59, m));
 }
 
-function formatClock(totalMinutes: number): string {
+export function formatClock(totalMinutes: number): string {
   const wrapped = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
   const h = Math.floor(wrapped / 60);
   const m = wrapped % 60;
@@ -262,4 +262,67 @@ export function sliceStopWeather(
   }
 
   return { status: "ok", temperature, weatherCode, precipitationProbability };
+}
+
+function pointToSegmentDistanceKm(
+  lat: number,
+  lon: number,
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+): number {
+  const cosLat = Math.cos((lat * Math.PI) / 180);
+  const ax = (lon1 - lon) * cosLat;
+  const ay = lat1 - lat;
+  const bx = (lon2 - lon) * cosLat;
+  const by = lat2 - lat;
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  const t = lenSq > 0 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lenSq)) : 0;
+  return haversineKm(lat, lon, lat1 + t * (lat2 - lat1), lon1 + t * (lon2 - lon1));
+}
+
+export interface RouteDistanceResult {
+  distanceKm: number;
+  insertAfterIndex: number;
+}
+
+/**
+ * Returns the minimum distance (km) from a point to a route polyline (or stop segments)
+ * and the stop segment index `i` (representing `stops[i] -> stops[i+1]`) to insert after.
+ */
+export function minDistanceToRouteKm(
+  lat: number,
+  lon: number,
+  stops: TripStop[],
+  routePath?: [number, number][] | null
+): RouteDistanceResult {
+  if (stops.length < 2) return { distanceKm: Infinity, insertAfterIndex: 0 };
+
+  let bestStopDist = Infinity;
+  let insertAfterIndex = 0;
+  for (let i = 0; i < stops.length - 1; i++) {
+    const a = stops[i]!;
+    const b = stops[i + 1]!;
+    const d = pointToSegmentDistanceKm(lat, lon, a.lat, a.lon, b.lat, b.lon);
+    if (d < bestStopDist) {
+      bestStopDist = d;
+      insertAfterIndex = i;
+    }
+  }
+
+  if (routePath && routePath.length >= 2) {
+    let minPathDist = Infinity;
+    for (let k = 0; k < routePath.length - 1; k++) {
+      const p1 = routePath[k]!;
+      const p2 = routePath[k + 1]!;
+      const d = pointToSegmentDistanceKm(lat, lon, p1[0], p1[1], p2[0], p2[1]);
+      if (d < minPathDist) minPathDist = d;
+    }
+    return { distanceKm: minPathDist, insertAfterIndex };
+  }
+
+  return { distanceKm: bestStopDist, insertAfterIndex };
 }
