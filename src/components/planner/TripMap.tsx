@@ -60,6 +60,7 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef, isVisible
 
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: "&copy; OpenStreetMap contributors",
+      maxNativeZoom: 18,
       maxZoom: 19,
     }).addTo(map);
 
@@ -422,7 +423,12 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef, isVisible
 
         {isDropdownOpen && (
           <div className="map-search-dropdown">
-            {isSearching && <div className="map-search-status">Đang tìm địa điểm...</div>}
+            {isSearching && (
+              <div className="map-search-status is-loading" role="status" aria-live="polite">
+                <span className="rec-spinner" aria-hidden="true" />
+                <span>Đang tìm địa điểm...</span>
+              </div>
+            )}
             {!isSearching && results.length === 0 && (
               <div className="map-search-status">Không tìm thấy địa điểm phù hợp.</div>
             )}
