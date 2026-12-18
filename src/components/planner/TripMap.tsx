@@ -3,7 +3,15 @@
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
-import { reverseGeocode, searchLocations } from "@/services/weatherApi";
+import { reverseGeocode, searchLocations, type PlaceSearchCategory } from "@/services/weatherApi";
+
+const MAP_SEARCH_TAGS: Array<{ id: PlaceSearchCategory; label: string }> = [
+  { id: "all", label: "Tất cả" },
+  { id: "restaurant", label: "Quán ăn" },
+  { id: "cafe", label: "Cà phê" },
+  { id: "hotel", label: "Khách sạn" },
+  { id: "attraction", label: "Vui chơi" },
+];
 import type { PlaceSearchResult, TripStop } from "@/types/trip";
 
 interface TripMapProps {
@@ -27,6 +35,7 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef, isVisible
   onAddStopRef.current = onAddStop;
 
   const [query, setQuery] = useState("");
+  const [searchCategory, setSearchCategory] = useState<PlaceSearchCategory>("all");
   const [results, setResults] = useState<PlaceSearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -210,7 +219,7 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef, isVisible
 
   useEffect(() => {
     const trimmed = query.trim();
-    if (trimmed.length < 2) {
+    if (trimmed.length < 2 && searchCategory === "all") {
       searchAbortRef.current?.abort();
       setResults([]);
       setIsSearching(false);
@@ -228,6 +237,7 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef, isVisible
         const items = await searchLocations(trimmed, {
           bias: getMapBias(),
           signal: controller.signal,
+          category: searchCategory,
         });
         if (!controller.signal.aborted) {
           setResults(items);
@@ -235,18 +245,18 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef, isVisible
       } finally {
         if (!controller.signal.aborted) setIsSearching(false);
       }
-    }, 180);
+    }, 280);
 
     return () => {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, searchCategory]);
 
   const handleSearchSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const trimmed = query.trim();
-    if (!trimmed) return;
+    if (!trimmed && searchCategory === "all") return;
     searchAbortRef.current?.abort();
     const controller = new AbortController();
     searchAbortRef.current = controller;
@@ -256,6 +266,7 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef, isVisible
       const items = await searchLocations(trimmed, {
         bias: getMapBias(),
         signal: controller.signal,
+        category: searchCategory,
       });
       if (!controller.signal.aborted) {
         setResults(items);
@@ -395,6 +406,19 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef, isVisible
             </button>
           )}
         </form>
+
+        <div className="map-search-tags" role="group" aria-label="Lọc nhanh theo loại địa điểm">
+          {MAP_SEARCH_TAGS.map((tag) => (
+            <button
+              key={tag.id}
+              type="button"
+              className={`map-search-tag ${searchCategory === tag.id ? "is-active" : ""}`}
+              onClick={() => setSearchCategory(tag.id)}
+            >
+              {tag.label}
+            </button>
+          ))}
+        </div>
 
         {isDropdownOpen && (
           <div className="map-search-dropdown">
