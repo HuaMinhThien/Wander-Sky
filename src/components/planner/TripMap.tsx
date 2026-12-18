@@ -11,11 +11,12 @@ interface TripMapProps {
   routePath?: [number, number][] | null;
   onAddStop: (place: PlaceSearchResult) => void;
   searchInputRef: RefObject<HTMLInputElement | null>;
+  isVisible?: boolean;
 }
 
 const DEFAULT_CENTER: [number, number] = [10.7769, 106.7009];
 
-export function TripMap({ stops, routePath, onAddStop, searchInputRef }: TripMapProps) {
+export function TripMap({ stops, routePath, onAddStop, searchInputRef, isVisible }: TripMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const searchOverlayRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -59,7 +60,17 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef }: TripMap
     routeLayerRef.current = routeGroup;
     markersLayerRef.current = markersGroup;
 
-    const rafId = window.requestAnimationFrame(() => map.invalidateSize());
+    const rafId = window.requestAnimationFrame(() => map.invalidateSize({ pan: false }));
+
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            if (container.clientWidth > 0 && container.clientHeight > 0) {
+              map.invalidateSize({ pan: false });
+            }
+          })
+        : null;
+    resizeObserver?.observe(container);
 
     map.on("click", async (e: L.LeafletMouseEvent) => {
       if (isDropdownOpenRef.current) {
@@ -82,6 +93,7 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef }: TripMap
 
     return () => {
       window.cancelAnimationFrame(rafId);
+      resizeObserver?.disconnect();
       isMountedRef.current = false;
       searchAbortRef.current?.abort();
       map.remove();
@@ -90,6 +102,14 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef }: TripMap
       markersLayerRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (!isVisible) return;
+    const rafId = window.requestAnimationFrame(() => {
+      mapInstanceRef.current?.invalidateSize({ pan: false });
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isVisible]);
 
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
@@ -109,6 +129,14 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef }: TripMap
       document.removeEventListener("keydown", handleEscape);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isVisible) return;
+    const rafId = window.requestAnimationFrame(() => {
+      mapInstanceRef.current?.invalidateSize({ pan: false });
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isVisible]);
 
   useEffect(() => {
     const map = mapInstanceRef.current;
