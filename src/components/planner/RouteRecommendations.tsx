@@ -103,6 +103,41 @@ function evaluateTimeSlot(
  * Displays smart on-route POI recommendations filtered by buffer radius,
  * segment arrival time slot, and weather compatibility.
  */
+const CATEGORY_FILTERS: Array<{
+  id: "all" | "restaurant" | "cafe" | "hotel" | "attraction";
+  label: string;
+}> = [
+  { id: "all", label: "Tất cả" },
+  { id: "restaurant", label: "Quán ăn" },
+  { id: "cafe", label: "Cà phê" },
+  { id: "hotel", label: "Khách sạn" },
+  { id: "attraction", label: "Vui chơi" },
+];
+
+function matchesCategoryFilter(
+  category: string | undefined,
+  filter: "all" | "restaurant" | "cafe" | "hotel" | "attraction"
+): boolean {
+  if (filter === "all") return true;
+  const cat = category ?? "";
+  if (filter === "restaurant") return cat === "restaurant" || cat === "fast_food";
+  if (filter === "cafe") return cat === "cafe";
+  if (filter === "hotel") {
+    return cat === "hotel" || cat === "resort" || cat === "guest_house" || cat === "hostel";
+  }
+  return (
+    cat === "attraction" ||
+    cat === "park" ||
+    cat === "museum" ||
+    cat === "viewpoint" ||
+    cat === "cinema" ||
+    cat === "theme_park" ||
+    cat === "water_park" ||
+    cat === "zoo" ||
+    cat === "mall"
+  );
+}
+
 export function RouteRecommendations({
   stops,
   routePath,
@@ -112,6 +147,9 @@ export function RouteRecommendations({
   onAddStop,
 }: RouteRecommendationsProps) {
   const [radiusMeters, setRadiusMeters] = useState<number>(1000);
+  const [categoryFilter, setCategoryFilter] = useState<
+    "all" | "restaurant" | "cafe" | "hotel" | "attraction"
+  >("all");
   const [rawPlaces, setRawPlaces] = useState<PlaceSearchResult[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [addedIds, setAddedIds] = useState<Record<string, boolean>>({});
@@ -169,6 +207,7 @@ export function RouteRecommendations({
 
     for (const place of rawPlaces) {
       if (stopNames.has(place.name.trim().toLowerCase())) continue;
+      if (!matchesCategoryFilter(place.category, categoryFilter)) continue;
 
       const tooCloseToExisting = stops.some(
         (s) => haversineKm(s.lat, s.lon, place.lat, place.lon) < 0.08
@@ -239,7 +278,7 @@ export function RouteRecommendations({
 
     ranked.sort((a, b) => b.score - a.score);
     return ranked.slice(0, 8);
-  }, [rawPlaces, stops, routePath, radiusMeters, schedule, weatherCache, tripDate]);
+  }, [rawPlaces, stops, routePath, radiusMeters, categoryFilter, schedule, weatherCache, tripDate]);
 
   const handleAdd = (item: RecommendedPlace) => {
     onAddStop(item.place, item.insertAfterIndex);
@@ -275,6 +314,19 @@ export function RouteRecommendations({
             </button>
           ))}
         </div>
+      </div>
+
+      <div className="rec-radius-pills" role="group" aria-label="Lọc loại địa điểm">
+        {CATEGORY_FILTERS.map((cat) => (
+          <button
+            key={cat.id}
+            type="button"
+            className={`rec-radius-pill ${categoryFilter === cat.id ? "is-active" : ""}`}
+            onClick={() => setCategoryFilter(cat.id)}
+          >
+            {cat.label}
+          </button>
+        ))}
       </div>
 
       {stops.length < 2 ? (

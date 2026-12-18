@@ -103,10 +103,13 @@ async function fetchFromGeoapify(
       seenIds.add(id);
 
       const { category, spaceType } = mapGeoapifyCategory(p?.categories);
+      const cleanAddress = p?.formatted?.startsWith(`${name}, `)
+        ? p.formatted.slice(name.length + 2)
+        : p?.formatted || name;
       results.push({
         id,
         name,
-        displayName: p?.formatted ? `${name}, ${p.formatted}` : name,
+        displayName: cleanAddress,
         lat,
         lon,
         spaceType,

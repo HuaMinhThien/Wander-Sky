@@ -159,50 +159,61 @@ function fromPhotonFeature(feature: PhotonFeature): PlaceSearchResult | null {
   };
 }
 
+export type PlaceSearchCategory = "all" | "restaurant" | "cafe" | "hotel" | "attraction";
+
 export interface SearchLocationOptions {
   bias?: { lat: number; lon: number };
   signal?: AbortSignal;
+  category?: PlaceSearchCategory;
 }
+
+const CATEGORY_FALLBACK_KEYWORDS: Record<Exclude<PlaceSearchCategory, "all">, string> = {
+  restaurant: "nhà hàng",
+  cafe: "quán cà phê",
+  hotel: "khách sạn",
+  attraction: "khu vui chơi",
+};
 
 export async function searchLocations(
   query: string,
   options?: SearchLocationOptions
 ): Promise<PlaceSearchResult[]> {
   const trimmed = query.trim();
-  if (!trimmed) return [];
+  const { bias, signal, category = "all" } = options ?? {};
+  if (!trimmed && category === "all") return [];
 
-  const coordMatch = trimmed.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
-  if (coordMatch) {
-    const lat = Number(coordMatch[1]);
-    const lon = Number(coordMatch[2]);
-    if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
-      return [await reverseGeocode(lat, lon)];
+  if (trimmed) {
+    const coordMatch = trimmed.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+    if (coordMatch) {
+      const lat = Number(coordMatch[1]);
+      const lon = Number(coordMatch[2]);
+      if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+        return [await reverseGeocode(lat, lon)];
+      }
     }
   }
 
-  const { bias, signal } = options ?? {};
-  const cacheKey = `${trimmed.toLowerCase()}@${bias ? `${bias.lat.toFixed(1)},${bias.lon.toFixed(1)}` : ""}`;
+  const cacheKey = `${category}|${trimmed.toLowerCase()}@${bias ? `${bias.lat.toFixed(1)},${bias.lon.toFixed(1)}` : ""}`;
   const cached = getCached(searchCache, cacheKey);
   if (cached) return cached;
 
   const results: PlaceSearchResult[] = [];
   let aborted = false;
 
+  // 1. Primary: Geoapify via /api/places/search (fast, server-cached, supports name + tag)
   try {
-    const photonParams = new URLSearchParams({ q: trimmed, limit: "8" });
+    const apiParams = new URLSearchParams({ category });
+    if (trimmed) apiParams.set("q", trimmed);
     if (bias) {
-      photonParams.set("lat", bias.lat.toFixed(5));
-      photonParams.set("lon", bias.lon.toFixed(5));
+      apiParams.set("lat", bias.lat.toFixed(5));
+      apiParams.set("lon", bias.lon.toFixed(5));
     }
-    const res = await fetch(`https://photon.komoot.io/api/?${photonParams.toString()}`, { signal });
+    const res = await fetch(`/api/places/search?${apiParams.toString()}`, { signal });
     if (res.ok) {
-      const data = (await res.json()) as { features?: PhotonFeature[] };
-      if (Array.isArray(data.features)) {
-        for (const f of data.features) {
-          const item = fromPhotonFeature(f);
-          if (item && !results.some((r) => r.id === item.id)) {
-            results.push(item);
-          }
+      const data = (await res.json()) as { places?: PlaceSearchResult[] };
+      if (Array.isArray(data.places)) {
+        for (const item of data.places) {
+          if (!results.some((r) => r.id === item.id)) results.push(item);
         }
       }
     }
@@ -210,10 +221,38 @@ export async function searchLocations(
     if (isAbortError(error)) return [];
   }
 
-  if (results.length < 4 && !signal?.aborted) {
+  // 2. Fallback: Photon + Nominatim when Geoapify has < 4 matches or key is absent
+  const fallbackQuery =
+    trimmed || (category !== "all" ? CATEGORY_FALLBACK_KEYWORDS[category] : "");
+
+  if (results.length < 4 && fallbackQuery && !signal?.aborted) {
+    try {
+      const photonParams = new URLSearchParams({ q: fallbackQuery, limit: "8" });
+      if (bias) {
+        photonParams.set("lat", bias.lat.toFixed(5));
+        photonParams.set("lon", bias.lon.toFixed(5));
+      }
+      const res = await fetch(`https://photon.komoot.io/api/?${photonParams.toString()}`, { signal });
+      if (res.ok) {
+        const data = (await res.json()) as { features?: PhotonFeature[] };
+        if (Array.isArray(data.features)) {
+          for (const f of data.features) {
+            const item = fromPhotonFeature(f);
+            if (item && !results.some((r) => r.id === item.id)) {
+              results.push(item);
+            }
+          }
+        }
+      }
+    } catch (error) {
+      if (isAbortError(error)) return [];
+    }
+  }
+
+  if (results.length < 4 && fallbackQuery && !signal?.aborted) {
     try {
       const nomParams = new URLSearchParams({
-        q: trimmed,
+        q: fallbackQuery,
         format: "jsonv2",
         addressdetails: "1",
         limit: "8",
