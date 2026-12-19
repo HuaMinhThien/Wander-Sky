@@ -511,9 +511,17 @@ export function TripPlanner() {
         return;
       }
 
+      const currentLocal = readLocalTripsStorage();
+      const nextName = savedTrip.name.trim() || "Chuyến đi chưa đặt tên";
+      const existingWithSameId = currentLocal.find((t) => t.id === savedTrip.id);
+      const isRenamedCopy =
+        existingWithSameId !== undefined &&
+        existingWithSameId.name.trim().toLowerCase() !== nextName.toLowerCase();
+
       let finalized: Trip = {
         ...savedTrip,
-        name: savedTrip.name.trim() || "Chuyến đi chưa đặt tên",
+        id: isRenamedCopy ? crypto.randomUUID() : savedTrip.id,
+        name: nextName,
         updatedAt: new Date().toISOString(),
       };
 

@@ -323,7 +323,7 @@ export function PublishRouteModal({
     () =>
       tripChoices.map((t) => ({
         value: t.id,
-        label: `${t.name} (${t.stops.length} điểm · ${t.departureTime})`,
+        label: `${t.name} (${t.departureTime})`,
       })),
     [tripChoices]
   );
@@ -577,17 +577,50 @@ export function PublishRouteModal({
             }
             noValidate
           >
-            {tripChoices.length > 1 && (
+            {!isSaveMode && authUser && tripChoices.length > 0 ? (
               <div className="route-modal-field">
-                <span className="route-modal-label">Chọn lộ trình</span>
-                <GlassSelect<string>
-                  variant="modal"
-                  ariaLabel="Chọn lộ trình để lưu hoặc đăng"
-                  value={selectedTrip.id}
-                  options={routeSelectOptions}
-                  onChange={handleSelectTripChange}
-                />
+                <span className="route-modal-label">
+                  Lộ trình đã lưu ({tripChoices.length})
+                </span>
+                <div
+                  className="saved-routes-compact-list"
+                  role="listbox"
+                  aria-label="Chọn lộ trình đã lưu"
+                >
+                  {tripChoices.map((choice) => {
+                    const isSelected = choice.id === selectedTrip.id;
+                    return (
+                      <button
+                        key={choice.id}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        title={choice.name}
+                        className={`saved-route-compact-item ${isSelected ? "is-active" : ""}`}
+                        onClick={() => handleSelectTripChange(choice.id)}
+                      >
+                        <span className="saved-route-compact-name">{choice.name}</span>
+                        <span className="saved-route-compact-meta">
+                          {choice.departureTime}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
+            ) : (
+              tripChoices.length > 1 && (
+                <div className="route-modal-field">
+                  <span className="route-modal-label">Chọn lộ trình</span>
+                  <GlassSelect<string>
+                    variant="modal"
+                    ariaLabel="Chọn lộ trình để lưu hoặc đăng"
+                    value={selectedTrip.id}
+                    options={routeSelectOptions}
+                    onChange={handleSelectTripChange}
+                  />
+                </div>
+              )
             )}
 
             <div className="route-modal-field">
