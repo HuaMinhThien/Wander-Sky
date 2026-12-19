@@ -521,7 +521,7 @@ export function PublishRouteModal({
         <div className="route-modal-header">
           <div className="route-modal-heading">
             <span className="route-modal-eyebrow">
-              {isSaveMode ? "LƯU & CHIA SẺ CHUYẾN ĐI" : "ĐĂNG LỘ TRÌNH CỘNG ĐỒNG"}
+              {isSaveMode ? "LƯU CHUYẾN ĐI" : "ĐĂNG LỘ TRÌNH CỘNG ĐỒNG"}
             </span>
             <h2 id={titleId} className="route-modal-title">
               {isSaveMode ? "Lưu chuyến đi của bạn" : "Chia sẻ lộ trình theo thời tiết"}
@@ -565,7 +565,18 @@ export function PublishRouteModal({
             </div>
           </div>
         ) : (
-          <form className="route-modal-body" onSubmit={handlePublish} noValidate>
+          <form
+            className="route-modal-body"
+            onSubmit={
+              isSaveMode
+                ? (e) => {
+                    e.preventDefault();
+                    void handleSaveOnly();
+                  }
+                : handlePublish
+            }
+            noValidate
+          >
             {tripChoices.length > 1 && (
               <div className="route-modal-field">
                 <span className="route-modal-label">Chọn lộ trình</span>
@@ -783,7 +794,11 @@ export function PublishRouteModal({
                   checked={includeWeatherSnapshot}
                   onChange={(e) => setIncludeWeatherSnapshot(e.target.checked)}
                 />
-                <span>Đính kèm ảnh chụp thời tiết khi lưu/đăng</span>
+                <span>
+                  {isSaveMode
+                    ? "Đính kèm ảnh chụp thời tiết khi lưu"
+                    : "Đính kèm ảnh chụp thời tiết khi đăng"}
+                </span>
               </label>
             </section>
 
@@ -831,16 +846,16 @@ export function PublishRouteModal({
                     type="button"
                     className="btn-secondary-glass"
                     disabled={submittingAction !== null}
-                    onClick={() => void handleSaveOnly()}
+                    onClick={onClose}
                   >
-                    {submittingAction === "save" ? "Đang lưu..." : "Lưu chuyến đi"}
+                    Hủy
                   </button>
                   <button
                     type="submit"
                     className="btn-primary-indigo"
                     disabled={submittingAction !== null}
                   >
-                    {submittingAction === "publish" ? "Đang đăng..." : "Lưu & Đăng cộng đồng"}
+                    {submittingAction === "save" ? "Đang lưu..." : "Lưu chuyến đi"}
                   </button>
                 </>
               ) : (
