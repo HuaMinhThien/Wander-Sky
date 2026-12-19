@@ -293,10 +293,16 @@ export async function searchLocations(
   return sliced;
 }
 
+const reverseInFlight = new Map<string, Promise<PlaceSearchResult>>();
+const routeInFlight = new Map<string, Promise<RoadRouteResult | null>>();
+
 export async function reverseGeocode(lat: number, lon: number): Promise<PlaceSearchResult> {
   const key = `${lat.toFixed(4)},${lon.toFixed(4)}`;
   const cached = getCached(reverseCache, key);
   if (cached) return cached;
+
+  const pending = reverseInFlight.get(key);
+  if (pending) return pending;
 
   const fallbackName = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
   const fallbackResult: PlaceSearchResult = {
@@ -308,19 +314,27 @@ export async function reverseGeocode(lat: number, lon: number): Promise<PlaceSea
     spaceType: "outdoor",
   };
 
-  try {
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=jsonv2&accept-language=vi`
-    );
-    if (!res.ok) return fallbackResult;
+  const promise = (async (): Promise<PlaceSearchResult> => {
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=jsonv2&accept-language=vi`,
+        { signal: AbortSignal.timeout(8000) }
+      );
+      if (!res.ok) return fallbackResult;
 
-    const data = (await res.json()) as NominatimPlace;
-    const result = toPlaceResult({ ...data, lat: String(lat), lon: String(lon) }, lat, lon);
-    setCached(reverseCache, key, result);
-    return result;
-  } catch {
-    return fallbackResult;
-  }
+      const data = (await res.json()) as NominatimPlace;
+      const result = toPlaceResult({ ...data, lat: String(lat), lon: String(lon) }, lat, lon);
+      setCached(reverseCache, key, result);
+      return result;
+    } catch {
+      return fallbackResult;
+    } finally {
+      reverseInFlight.delete(key);
+    }
+  })();
+
+  reverseInFlight.set(key, promise);
+  return promise;
 }
 
 export async function getLocationCoords(query: string): Promise<Location | null> {
@@ -333,7 +347,8 @@ export async function getLocationCoords(query: string): Promise<Location | null>
   try {
     const encoded = encodeURIComponent(query.trim());
     const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?q=${encoded}&format=jsonv2&accept-language=vi`
+      `https://nominatim.openstreetmap.org/search?q=${encoded}&format=jsonv2&accept-language=vi`,
+      { signal: AbortSignal.timeout(8000) }
     );
     if (!res.ok) return null;
 
@@ -377,7 +392,7 @@ export async function getWeather(
         hourly: "temperature_2m,weather_code,relative_humidity_2m,precipitation_probability",
         daily:
           "weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,precipitation_sum,wind_speed_10m_max",
-        timezone: "Asia/Bangkok",
+        timezone: "auto",
       });
 
       const res = await fetch(
@@ -426,42 +441,54 @@ export async function fetchRoadRoute(
   const cached = getCached(routeCache, coords);
   if (cached) return cached;
 
+  if (!signal) {
+    const pending = routeInFlight.get(coords);
+    if (pending) return pending;
+  }
+
   const url = `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`;
 
-  try {
-    const res = await fetch(url, { signal });
-    if (!res.ok) return null;
+  const promise = (async (): Promise<RoadRouteResult | null> => {
+    try {
+      const res = await fetch(url, { signal });
+      if (!res.ok) return null;
 
-    const data = (await res.json()) as OsrmRouteResponse;
-    const route = data.routes?.[0];
-    const rawCoords = route?.geometry?.coordinates;
-    const rawLegs = route?.legs;
-    if (
-      data.code !== "Ok" ||
-      !Array.isArray(rawCoords) ||
-      rawCoords.length < 2 ||
-      !Array.isArray(rawLegs) ||
-      rawLegs.length !== stops.length - 1
-    ) {
+      const data = (await res.json()) as OsrmRouteResponse;
+      const route = data.routes?.[0];
+      const rawCoords = route?.geometry?.coordinates;
+      const rawLegs = route?.legs;
+      if (
+        data.code !== "Ok" ||
+        !Array.isArray(rawCoords) ||
+        rawCoords.length < 2 ||
+        !Array.isArray(rawLegs) ||
+        rawLegs.length !== stops.length - 1
+      ) {
+        return null;
+      }
+
+      const path: [number, number][] = rawCoords.map(([lon, lat]) => [lat, lon]);
+      const legs: LegSummary[] = rawLegs.map((leg) => {
+        const distanceKm = (leg.distance ?? 0) / 1000;
+        const durationSeconds = leg.duration ?? 0;
+        const travelMinutes =
+          distanceKm === 0 ? 0 : Math.max(1, Math.round(durationSeconds / 60));
+        return { distanceKm, travelMinutes, durationSeconds };
+      });
+
+      const result = { path, legs };
+      setCached(routeCache, coords, result, 10 * 60_000);
+      return result;
+    } catch (error) {
+      if (isAbortError(error)) return null;
       return null;
+    } finally {
+      routeInFlight.delete(coords);
     }
+  })();
 
-    const path: [number, number][] = rawCoords.map(([lon, lat]) => [lat, lon]);
-    const legs: LegSummary[] = rawLegs.map((leg) => {
-      const distanceKm = (leg.distance ?? 0) / 1000;
-      const durationSeconds = leg.duration ?? 0;
-      const travelMinutes =
-        distanceKm === 0 ? 0 : Math.max(1, Math.round(durationSeconds / 60));
-      return { distanceKm, travelMinutes, durationSeconds };
-    });
-
-    const result = { path, legs };
-    setCached(routeCache, coords, result, 10 * 60_000);
-    return result;
-  } catch (error) {
-    if (isAbortError(error)) return null;
-    return null;
-  }
+  if (!signal) routeInFlight.set(coords, promise);
+  return promise;
 }
 
 function sampleRouteWaypoints(

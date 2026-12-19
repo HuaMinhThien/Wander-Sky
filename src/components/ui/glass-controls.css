@@ -421,3 +421,8 @@
     transform: translateY(0) scale(1);
   }
 }
+
+.gc-listbox,
+.gc-time-col-list {
+  overscroll-behavior: contain;
+}

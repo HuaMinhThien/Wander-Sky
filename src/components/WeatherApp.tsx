@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getLocationCoords, getWeather, reverseGeocode } from "@/services/weatherApi";
 import type { PlaceSearchResult } from "@/types/trip";
 import type { FavouriteLocation, Location, WeatherResponse } from "@/types/weather";
@@ -32,12 +32,15 @@ export function WeatherApp() {
   const [showFavourites, setShowFavourites] = useState(false);
   const [favourites, setFavourites] = useState<FavouriteLocation[]>([]);
   const [notice, setNotice] = useState<NoticeState | null>(null);
+  const weatherReqIdRef = useRef(0);
 
   const loadLocationWeather = useCallback(async (target: Location, remember = true) => {
+    const reqId = ++weatherReqIdRef.current;
     setIsLoading(true);
     setNotice(null);
     try {
       const weatherData = await getWeather(target.lat, target.lon);
+      if (reqId !== weatherReqIdRef.current) return;
       if (!weatherData) {
         setNotice({ type: "error", text: "Không thể tải dữ liệu thời tiết. Vui lòng thử lại." });
         return;
@@ -53,7 +56,9 @@ export function WeatherApp() {
         }
       }
     } finally {
-      setIsLoading(false);
+      if (reqId === weatherReqIdRef.current) {
+        setIsLoading(false);
+      }
     }
   }, []);
 
@@ -91,7 +96,11 @@ export function WeatherApp() {
 
   const persistFavourites = (next: FavouriteLocation[]) => {
     setFavourites(next);
-    localStorage.setItem(FAVOURITES_STORAGE_KEY, JSON.stringify(next));
+    try {
+      localStorage.setItem(FAVOURITES_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      setNotice({ type: "error", text: "Không thể lưu danh sách yêu thích vào trình duyệt." });
+    }
   };
 
   const handleSearch = async (query: string) => {

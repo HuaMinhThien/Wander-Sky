@@ -48,6 +48,7 @@ export interface PublishRouteModalProps {
   onPublished?: (route: CommunityRoute) => void;
   mode?: "save" | "publish";
   weatherCache?: Record<string, WeatherResponse | null>;
+  roadLegs?: import("@/utils/tripGeometry").LegSummary[];
   onSaveLocalTrip?: (
     savedTrip: Trip,
     options: { publishToCommunity: boolean; includeWeatherSnapshot: boolean }
@@ -121,6 +122,7 @@ export function PublishRouteModal({
   onPublished,
   mode = "publish",
   weatherCache,
+  roadLegs,
   onSaveLocalTrip,
 }: PublishRouteModalProps) {
   const [mounted, setMounted] = useState(false);
@@ -249,6 +251,9 @@ export function PublishRouteModal({
       }
       fetchedKeysRef.current.add(key);
       void getWeather(String(stop.lat), String(stop.lon)).then((data) => {
+        if (!active || !data) {
+          fetchedKeysRef.current.delete(key);
+        }
         if (active) {
           setModalWeatherCache((prev) => ({ ...prev, [key]: data }));
         }
@@ -273,9 +278,10 @@ export function PublishRouteModal({
     return computeTripSchedule(
       selectedTrip.stops,
       selectedTrip.departureTime,
-      selectedTrip.transportMode
+      selectedTrip.transportMode,
+      selectedTrip.id === initialTrip?.id ? roadLegs : undefined
     );
-  }, [selectedTrip]);
+  }, [selectedTrip, initialTrip?.id, roadLegs]);
 
   const stopWeatherItems = useMemo(() => {
     if (!selectedTrip) return [];
@@ -483,10 +489,14 @@ export function PublishRouteModal({
       }
 
       if (onSaveLocalTrip) {
-        await onSaveLocalTrip(updatedTrip, {
-          publishToCommunity: true,
-          includeWeatherSnapshot,
-        });
+        try {
+          await onSaveLocalTrip(updatedTrip, {
+            publishToCommunity: true,
+            includeWeatherSnapshot,
+          });
+        } catch {
+          // Community publish already succeeded; do not report a failed post
+        }
       }
 
       onPublished?.(res.route);

@@ -92,7 +92,7 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef, isVisible
       setIsAddingPin(true);
       try {
         const place = await reverseGeocode(e.latlng.lat, e.latlng.lng);
-        if (!isMountedRef.current) return;
+        if (!isMountedRef.current || pinRequestIdRef.current !== requestId) return;
         onAddStopRef.current(place);
       } finally {
         if (isMountedRef.current && pinRequestIdRef.current === requestId) {
@@ -140,13 +140,7 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef, isVisible
     };
   }, []);
 
-  useEffect(() => {
-    if (!isVisible) return;
-    const rafId = window.requestAnimationFrame(() => {
-      mapInstanceRef.current?.invalidateSize({ pan: false });
-    });
-    return () => window.cancelAnimationFrame(rafId);
-  }, [isVisible]);
+  const markersSig = stops.map((s) => `${s.id}:${s.lat}:${s.lon}:${s.name}`).join("|");
 
   useEffect(() => {
     const map = mapInstanceRef.current;
@@ -185,7 +179,8 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef, isVisible
         map.fitBounds(bounds, { padding: [56, 56], maxZoom: 14, animate: true });
       }
     }
-  }, [stops]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [markersSig]);
 
   useEffect(() => {
     const group = routeLayerRef.current;

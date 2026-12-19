@@ -76,6 +76,8 @@ export function SearchBar({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!query.trim() || isLoading) return;
+    abortRef.current?.abort();
+    setIsSuggesting(false);
     setIsOpen(false);
     onSearch(query);
   };

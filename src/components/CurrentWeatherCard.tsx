@@ -12,6 +12,9 @@ interface CurrentWeatherCardProps {
   onAddFavourite: () => void;
 }
 
+const WEEKDAY_LONG_FMT = new Intl.DateTimeFormat("vi-VN", { weekday: "long" });
+const DAY_MONTH_FMT = new Intl.DateTimeFormat("vi-VN", { day: "numeric", month: "long" });
+
 export function CurrentWeatherCard({
   locationName,
   current,
@@ -52,11 +55,8 @@ export function CurrentWeatherCard({
   let formattedDate = "--, --, ----";
   if (current) {
     const date = new Date(current.time);
-    const weekday = date.toLocaleDateString("vi-VN", { weekday: "long" });
-    const dayMonth = date.toLocaleDateString("vi-VN", {
-      day: "numeric",
-      month: "long",
-    });
+    const weekday = WEEKDAY_LONG_FMT.format(date);
+    const dayMonth = DAY_MONTH_FMT.format(date);
     formattedDate = `${weekday}, ${dayMonth}, ${date.getFullYear()}`;
   }
 

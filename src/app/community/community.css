@@ -977,3 +977,57 @@
     font-size: 11px;
   }
 }
+
+/* Smoothness, scrollbars, tabular numerals & focus polish */
+.card-reaction-btn,
+.weather-fit-badge,
+.card-meta-pill {
+  font-variant-numeric: tabular-nums;
+}
+
+.community-preview-card {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+.community-preview-card::-webkit-scrollbar {
+  width: 6px;
+}
+
+.community-preview-card::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+}
+
+.community-publish-btn:active,
+.card-use-btn:active,
+.community-empty-btn:active {
+  transform: scale(0.97);
+}
+
+.card-title-btn:focus-visible,
+.community-preview-close:focus-visible,
+.card-delete-btn:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+.community-search-box input::placeholder {
+  color: rgba(255, 255, 255, 0.52);
+}
+
+@media (max-width: 768px) {
+  .community-search-clear {
+    width: 30px;
+    height: 30px;
+  }
+
+  .community-filter-chip {
+    min-height: 34px;
+  }
+
+  .card-reaction-btn {
+    min-height: 32px;
+  }
+}

@@ -18,12 +18,6 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 const VALID_TRIP_TYPES: readonly TripType[] = ["Đi chơi", "Hẹn hò", "Nhóm bạn", "Du lịch", "Dạo phố"];
 const VALID_MODES: readonly TransportMode[] = ["car", "motorbike", "bike", "walk"];
 
-function emitAuthChanged(): void {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("weather-app:auth-changed"));
-  }
-}
-
 function getLocalTodayDate(): string {
   const now = new Date();
   const y = now.getFullYear();
@@ -319,7 +313,6 @@ export async function signInWithEmail(
   if (error || !data.user) {
     return { user: null, error: mapAuthError(error?.message ?? "Đăng nhập thất bại.") };
   }
-  emitAuthChanged();
   return { user: toUserSummary(data.user), error: null };
 }
 
@@ -357,7 +350,6 @@ export async function signUpWithEmail(
       error: "Đăng ký thành công! Vui lòng kiểm tra email để xác nhận tài khoản rồi đăng nhập.",
     };
   }
-  emitAuthChanged();
   return { user: toUserSummary(data.user), error: null };
 }
 
@@ -408,7 +400,6 @@ export async function signOut(): Promise<void> {
   const client = getSupabaseClient();
   if (!client) return;
   await client.auth.signOut();
-  emitAuthChanged();
 }
 
 export async function listCloudTrips(): Promise<Trip[]> {

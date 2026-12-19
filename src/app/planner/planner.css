@@ -1974,3 +1974,74 @@
     align-items: stretch;
   }
 }
+
+/* Smoothness, scrollbars, tabular numerals & focus polish */
+.route-count-badge,
+.stop-time,
+.route-leg-info,
+.summary-value,
+.route-modal-weather-time,
+.saved-route-compact-meta {
+  font-variant-numeric: tabular-nums;
+}
+
+.saved-trips-dropdown,
+.route-timeline,
+.rec-list,
+.route-modal-card,
+.route-modal-weather-list,
+.map-search-dropdown {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+.route-modal-weather-list::-webkit-scrollbar,
+.saved-trips-dropdown::-webkit-scrollbar {
+  width: 6px;
+}
+
+.route-modal-weather-list::-webkit-scrollbar-thumb,
+.saved-trips-dropdown::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+}
+
+.saved-trip-select:focus-visible,
+.saved-trip-delete:focus-visible,
+.map-search-clear:focus-visible,
+.map-search-tag:focus-visible,
+.btn-danger-glass:focus-visible,
+.saved-route-compact-item:focus-visible,
+.rec-add-btn:focus-visible,
+.planner-mobile-tab:focus-visible,
+.route-panel-tab:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+.btn-secondary-glass:active,
+.btn-primary-indigo:active,
+.btn-add-result:active,
+.rec-add-btn:active,
+.map-ctrl-btn:active,
+.btn-danger-glass:active {
+  transform: scale(0.97);
+}
+
+.saved-trips-dropdown {
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+@media (max-width: 768px) {
+  .saved-trip-delete {
+    width: 32px;
+    height: 32px;
+  }
+
+  .stop-remove {
+    width: 28px;
+    height: 28px;
+  }
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { searchOnRoutePlaces } from "@/services/weatherApi";
 import type {
   PlaceSearchResult,
@@ -162,6 +162,11 @@ export function RouteRecommendations({
     return stops.map((s) => ({ lat: s.lat, lon: s.lon }));
   }, [stops, routePath]);
 
+  const waypointsRef = useRef(waypoints);
+  waypointsRef.current = waypoints;
+  const radiusRef = useRef(radiusMeters);
+  radiusRef.current = radiusMeters;
+
   const routeSignature = useMemo(
     () =>
       `${radiusMeters}@${stops.map((s) => `${s.lat.toFixed(3)},${s.lon.toFixed(3)}`).join(";")}`,
@@ -169,7 +174,8 @@ export function RouteRecommendations({
   );
 
   useEffect(() => {
-    if (stops.length < 2 || waypoints.length === 0) {
+    const activeWaypoints = waypointsRef.current;
+    if (stops.length < 2 || activeWaypoints.length === 0) {
       setRawPlaces([]);
       setIsLoading(false);
       return;
@@ -179,7 +185,7 @@ export function RouteRecommendations({
     setIsLoading(true);
 
     const timer = window.setTimeout(() => {
-      searchOnRoutePlaces(waypoints, radiusMeters, controller.signal)
+      searchOnRoutePlaces(waypointsRef.current, radiusRef.current, controller.signal)
         .then((places) => {
           if (!controller.signal.aborted) {
             setRawPlaces(places);
@@ -196,7 +202,7 @@ export function RouteRecommendations({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [routeSignature, stops.length, waypoints, radiusMeters]);
+  }, [routeSignature, stops.length]);
 
   const recommendations = useMemo<RecommendedPlace[]>(() => {
     if (stops.length < 2 || rawPlaces.length === 0) return [];
