@@ -405,6 +405,7 @@ export function TripPlanner() {
   const [authUser, setAuthUser] = useState<AuthUserSummary | null>(null);
   const [isSavedMenuOpen, setIsSavedMenuOpen] = useState(false);
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
+  const [isNewTripConfirmOpen, setIsNewTripConfirmOpen] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<"saved" | "published" | null>(null);
   const [shareStatus, setShareStatus] = useState<"idle" | "sharing" | "copied">("idle");
   const [storageError, setStorageError] = useState<string | null>(null);
@@ -588,8 +589,17 @@ export function TripPlanner() {
   };
 
   const handleCreateNew = () => {
-    setTrip(createEmptyTrip());
     setIsSavedMenuOpen(false);
+    if (trip.stops.length > 0) {
+      setIsNewTripConfirmOpen(true);
+      return;
+    }
+    setTrip(createEmptyTrip());
+  };
+
+  const handleConfirmCreateNew = () => {
+    setTrip(createEmptyTrip());
+    setIsNewTripConfirmOpen(false);
   };
 
   const handleDeleteSaved = (id: string) => {
@@ -1110,6 +1120,53 @@ export function TripPlanner() {
         onSaveLocalTrip={handleCommitSaveTrip}
         onRequireAuth={openAuthModal}
       />
+
+      {isNewTripConfirmOpen && (
+        <div
+          className="route-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="new-trip-confirm-title"
+          onClick={() => setIsNewTripConfirmOpen(false)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setIsNewTripConfirmOpen(false);
+          }}
+        >
+          <div
+            className="route-modal-card confirm-modal-card"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="confirm-modal-head">
+              <span className="confirm-modal-icon" aria-hidden="true">!</span>
+              <div>
+                <h2 id="new-trip-confirm-title" className="confirm-modal-title">
+                  Tạo chuyến đi mới?
+                </h2>
+                <p className="confirm-modal-desc">
+                  Lộ trình hiện tại đang có <strong>{trip.stops.length} điểm dừng</strong>. Nếu tạo mới, toàn bộ các điểm chưa lưu sẽ bị xóa khỏi bảng lập lộ trình.
+                </p>
+              </div>
+            </div>
+            <div className="confirm-modal-actions">
+              <button
+                type="button"
+                className="btn-secondary-glass"
+                autoFocus
+                onClick={() => setIsNewTripConfirmOpen(false)}
+              >
+                Hủy, giữ lại
+              </button>
+              <button
+                type="button"
+                className="btn-danger-glass"
+                onClick={handleConfirmCreateNew}
+              >
+                Xóa &amp; tạo mới
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
