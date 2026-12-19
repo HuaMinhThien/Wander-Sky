@@ -8,12 +8,19 @@ export function attach3DTilt(
   element: HTMLElement,
   maxTilt: number = DEFAULT_MAX_TILT
 ): () => void {
+  if (typeof window === "undefined") return () => {};
+  const canHover = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!canHover || reducedMotion) return () => {};
+
   let frameId: number | null = null;
+  let cachedRect: DOMRect | null = null;
 
   const clamp = (value: number, min: number, max: number) =>
     Math.min(Math.max(value, min), max);
 
   const handleMouseEnter = () => {
+    cachedRect = element.getBoundingClientRect();
     element.style.transition = "transform 0.1s ease-out";
   };
 
@@ -23,7 +30,8 @@ export function attach3DTilt(
     }
 
     frameId = requestAnimationFrame(() => {
-      const rect = element.getBoundingClientRect();
+      const rect = cachedRect ?? element.getBoundingClientRect();
+      cachedRect = rect;
       if (rect.width === 0 || rect.height === 0) return;
 
       const px = clamp((event.clientX - rect.left) / rect.width, 0, 1);
@@ -43,6 +51,7 @@ export function attach3DTilt(
       cancelAnimationFrame(frameId);
       frameId = null;
     }
+    cachedRect = null;
 
     element.style.transition = "transform 0.4s ease-out";
     element.style.transform =

@@ -18,15 +18,20 @@ const WEATHER_EFFECT_MAP: Record<number, WeatherEffectType> = {
   51: "drizzle",
   53: "drizzle",
   55: "drizzle",
+  56: "drizzle",
+  57: "drizzle",
   61: "rain",
   63: "rain",
   65: "rain",
+  66: "rain",
+  67: "rain",
   71: "snow",
   73: "snow",
   75: "snow",
   77: "snow",
   80: "rain",
   81: "rain",
+  82: "rain",
   85: "snow",
   86: "snow",
   95: "storm",
@@ -353,7 +358,11 @@ function drawRainLayer(
   dt: number,
   tipColor: string
 ) {
+  if (drops.length === 0) return;
   ctx.lineCap = "round";
+
+  let avgAlpha = 0;
+  let avgWidth = 0;
   for (const d of drops) {
     d.x += d.vx * dt;
     d.y += d.vy * dt;
@@ -361,28 +370,35 @@ function drawRainLayer(
       d.y = rand(-d.length - 30, -5);
       d.x = rand(-60, width + 60);
     }
+    avgAlpha += d.alpha;
+    avgWidth += d.width;
+  }
+  avgAlpha /= drops.length;
+  avgWidth /= drops.length;
+  ctx.lineWidth = avgWidth;
 
+  // Batch all tails into one stroke call and all tips into a second stroke call
+  ctx.strokeStyle = `rgba(${tipColor}, ${(avgAlpha * 0.35).toFixed(2)})`;
+  ctx.beginPath();
+  for (const d of drops) {
     const norm = Math.hypot(d.vx, d.vy) || 1;
     const dx = (d.vx / norm) * d.length;
     const dy = (d.vy / norm) * d.length;
-    const midX = d.x - dx * 0.45;
-    const midY = d.y - dy * 0.45;
-    const tailX = d.x - dx;
-    const tailY = d.y - dy;
-
-    ctx.lineWidth = d.width;
-    ctx.strokeStyle = `rgba(${tipColor}, ${(d.alpha * 0.35).toFixed(2)})`;
-    ctx.beginPath();
-    ctx.moveTo(tailX, tailY);
-    ctx.lineTo(midX, midY);
-    ctx.stroke();
-
-    ctx.strokeStyle = `rgba(${tipColor}, ${d.alpha.toFixed(2)})`;
-    ctx.beginPath();
-    ctx.moveTo(midX, midY);
-    ctx.lineTo(d.x, d.y);
-    ctx.stroke();
+    ctx.moveTo(d.x - dx, d.y - dy);
+    ctx.lineTo(d.x - dx * 0.45, d.y - dy * 0.45);
   }
+  ctx.stroke();
+
+  ctx.strokeStyle = `rgba(${tipColor}, ${avgAlpha.toFixed(2)})`;
+  ctx.beginPath();
+  for (const d of drops) {
+    const norm = Math.hypot(d.vx, d.vy) || 1;
+    const dx = (d.vx / norm) * d.length;
+    const dy = (d.vy / norm) * d.length;
+    ctx.moveTo(d.x - dx * 0.45, d.y - dy * 0.45);
+    ctx.lineTo(d.x, d.y);
+  }
+  ctx.stroke();
 }
 
 function drawLightning(
@@ -779,6 +795,22 @@ export function startWeatherCanvas(
       rafId = 0;
     }
   };
+
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  if (reducedMotion) {
+    rafId = requestAnimationFrame((ts) => {
+      render(ts);
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    });
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      resizeObserver.disconnect();
+    };
+  }
 
   const syncLoop = () => {
     const active = isVisible && !document.hidden;

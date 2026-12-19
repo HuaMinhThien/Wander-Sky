@@ -91,16 +91,22 @@ export async function GET(req: Request) {
   }
 
   const { searchParams } = new URL(req.url);
-  const q = (searchParams.get("q") ?? "").trim();
+  const q = (searchParams.get("q") ?? "").trim().slice(0, 120);
   const rawCat = (searchParams.get("category") ?? "all") as SearchCategory;
   const category: SearchCategory =
     rawCat === "restaurant" || rawCat === "cafe" || rawCat === "hotel" || rawCat === "attraction"
       ? rawCat
       : "all";
 
-  const latNum = Number(searchParams.get("lat"));
-  const lonNum = Number(searchParams.get("lon"));
-  const hasBias = Number.isFinite(latNum) && Number.isFinite(lonNum);
+  const rawLat = searchParams.get("lat");
+  const rawLon = searchParams.get("lon");
+  const latNum = rawLat !== null && rawLat.trim() !== "" ? Number(rawLat) : NaN;
+  const lonNum = rawLon !== null && rawLon.trim() !== "" ? Number(rawLon) : NaN;
+  const hasBias =
+    Number.isFinite(latNum) &&
+    Number.isFinite(lonNum) &&
+    Math.abs(latNum) <= 90 &&
+    Math.abs(lonNum) <= 180;
 
   if (!q && category === "all") {
     return NextResponse.json({ places: [], source: "geoapify" });

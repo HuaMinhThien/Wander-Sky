@@ -17,6 +17,8 @@ const PLACEHOLDER_DAYS = [
   { label: "T2", icon: "/images/icon-sunny.webp" },
 ];
 
+const WEEKDAY_SHORT_FMT = new Intl.DateTimeFormat("vi-VN", { weekday: "short" });
+
 export function DailyForecast({
   daily,
   selectedDayIndex,
@@ -35,9 +37,7 @@ export function DailyForecast({
               const weekday =
                 index === 0
                   ? "Hôm nay"
-                  : new Date(`${time}T12:00`).toLocaleDateString("vi-VN", {
-                      weekday: "short",
-                    });
+                  : WEEKDAY_SHORT_FMT.format(new Date(`${time}T12:00`));
               const maxTemp = Math.round(daily.temperature_2m_max[index] ?? 0);
               const minTemp = Math.round(daily.temperature_2m_min[index] ?? 0);
               const icon = getWeatherIcon(daily.weather_code[index] ?? 0);

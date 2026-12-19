@@ -21,6 +21,8 @@ const DEFAULT_WEEKDAYS = [
   "Chủ Nhật",
 ];
 
+const WEEKDAY_LONG_FMT = new Intl.DateTimeFormat("vi-VN", { weekday: "long" });
+
 export function HourlyForecast({
   hourly,
   daily,
@@ -28,9 +30,7 @@ export function HourlyForecast({
   onSelectDay,
 }: HourlyForecastProps) {
   const weekdays = daily
-    ? daily.time.map((time) =>
-        new Date(time).toLocaleDateString("vi-VN", { weekday: "long" })
-      )
+    ? daily.time.map((time) => WEEKDAY_LONG_FMT.format(new Date(`${time}T12:00`)))
     : DEFAULT_WEEKDAYS;
 
   const dayOptions = weekdays.map((day, index) => ({

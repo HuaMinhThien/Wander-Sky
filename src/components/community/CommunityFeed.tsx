@@ -1,11 +1,16 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openAuthModal } from "@/components/AuthButton";
 import { Header } from "@/components/Header";
-import { PublishRouteModal } from "@/components/planner/PublishRouteModal";
 import { GlassSelect } from "@/components/ui/GlassSelect";
+
+const PublishRouteModal = dynamic(
+  () => import("@/components/planner/PublishRouteModal").then((m) => m.PublishRouteModal),
+  { ssr: false }
+);
 import {
   deleteCommunityRoute,
   fetchCommunityRoutes,
@@ -209,6 +214,9 @@ export function CommunityFeed() {
     void loadRoutes();
   }, [loadRoutes]);
 
+  const loadRoutesRef = useRef(loadRoutes);
+  loadRoutesRef.current = loadRoutes;
+
   useEffect(() => {
     let active = true;
     const syncViewer = async () => {
@@ -218,14 +226,14 @@ export function CommunityFeed() {
     void syncViewer();
     const handleAuthChanged = () => {
       void syncViewer();
-      void loadRoutes();
+      void loadRoutesRef.current();
     };
     window.addEventListener("weather-app:auth-changed", handleAuthChanged);
     return () => {
       active = false;
       window.removeEventListener("weather-app:auth-changed", handleAuthChanged);
     };
-  }, [loadRoutes]);
+  }, []);
 
   useEffect(() => {
     if (!confirmDeleteId) return;
@@ -283,70 +291,68 @@ export function CommunityFeed() {
     pendingReactionsRef.current.add(key);
     setActionError(null);
 
-    let previousSnapshot: CommunityRoute | undefined;
-
-    setRoutes((prev) =>
-      prev.map((route) => {
-        if (route.id !== routeId) return route;
-        previousSnapshot = route;
-        if (reactionType === "like") {
-          const nextLiked = !route.viewerLiked;
+    const previousSnapshot = routes.find((r) => r.id === routeId);
+    const applyReactionValue = (targetActive: boolean) => {
+      setRoutes((prev) =>
+        prev.map((route) => {
+          if (route.id !== routeId) return route;
+          if (reactionType === "like") {
+            const delta = (targetActive ? 1 : 0) - (route.viewerLiked ? 1 : 0);
+            return {
+              ...route,
+              viewerLiked: targetActive,
+              likesCount: Math.max(0, route.likesCount + delta),
+            };
+          }
+          const delta = (targetActive ? 1 : 0) - (route.viewerBookmarked ? 1 : 0);
           return {
             ...route,
-            viewerLiked: nextLiked,
-            likesCount: Math.max(0, route.likesCount + (nextLiked ? 1 : -1)),
+            viewerBookmarked: targetActive,
+            bookmarksCount: Math.max(0, route.bookmarksCount + delta),
           };
-        }
-        const nextSaved = !route.viewerBookmarked;
-        return {
-          ...route,
-          viewerBookmarked: nextSaved,
-          bookmarksCount: Math.max(0, route.bookmarksCount + (nextSaved ? 1 : -1)),
-        };
-      })
-    );
+        })
+      );
+    };
+
+    const optimisticTarget = previousSnapshot
+      ? reactionType === "like"
+        ? !previousSnapshot.viewerLiked
+        : !previousSnapshot.viewerBookmarked
+      : true;
+    applyReactionValue(optimisticTarget);
 
     try {
       const result = await toggleCommunityReaction(routeId, reactionType);
       if (result.requiresAuth) {
         if (previousSnapshot) {
-          setRoutes((prev) => prev.map((r) => (r.id === routeId ? previousSnapshot! : r)));
+          applyReactionValue(
+            reactionType === "like"
+              ? previousSnapshot.viewerLiked
+              : previousSnapshot.viewerBookmarked
+          );
         }
         openAuthModal();
         return;
       }
       if (result.error) {
         if (previousSnapshot) {
-          setRoutes((prev) => prev.map((r) => (r.id === routeId ? previousSnapshot! : r)));
+          applyReactionValue(
+            reactionType === "like"
+              ? previousSnapshot.viewerLiked
+              : previousSnapshot.viewerBookmarked
+          );
         }
         setActionError(result.error);
         return;
       }
-      if (previousSnapshot) {
-        const snap = previousSnapshot;
-        setRoutes((prev) =>
-          prev.map((route) => {
-            if (route.id !== routeId) return route;
-            if (reactionType === "like") {
-              const delta = (result.active ? 1 : 0) - (snap.viewerLiked ? 1 : 0);
-              return {
-                ...route,
-                viewerLiked: result.active,
-                likesCount: Math.max(0, snap.likesCount + delta),
-              };
-            }
-            const delta = (result.active ? 1 : 0) - (snap.viewerBookmarked ? 1 : 0);
-            return {
-              ...route,
-              viewerBookmarked: result.active,
-              bookmarksCount: Math.max(0, snap.bookmarksCount + delta),
-            };
-          })
-        );
-      }
+      applyReactionValue(result.active);
     } catch {
       if (previousSnapshot) {
-        setRoutes((prev) => prev.map((r) => (r.id === routeId ? previousSnapshot! : r)));
+        applyReactionValue(
+          reactionType === "like"
+            ? previousSnapshot.viewerLiked
+            : previousSnapshot.viewerBookmarked
+        );
       }
       setActionError("Không thể cập nhật tương tác. Vui lòng thử lại.");
     } finally {
@@ -370,11 +376,15 @@ export function CommunityFeed() {
     setScopeFilter("all");
   };
 
-  const displayedRoutes = routes.filter((route) => {
-    if (scopeFilter === "bookmarked") return route.viewerBookmarked;
-    if (scopeFilter === "mine") return Boolean(viewerId && route.authorId === viewerId);
-    return true;
-  });
+  const displayedRoutes = useMemo(
+    () =>
+      routes.filter((route) => {
+        if (scopeFilter === "bookmarked") return route.viewerBookmarked;
+        if (scopeFilter === "mine") return Boolean(viewerId && route.authorId === viewerId);
+        return true;
+      }),
+    [routes, scopeFilter, viewerId]
+  );
 
   const hasActiveFilter =
     activeCategory !== "Tất cả" || searchQuery.trim().length > 0 || scopeFilter !== "all";
@@ -855,23 +865,25 @@ export function CommunityFeed() {
         </section>
       </main>
 
-      <PublishRouteModal
-        isOpen={isPublishOpen}
-        onClose={() => setIsPublishOpen(false)}
-        availableTrips={availableTrips}
-        initialTrip={availableTrips[0] ?? null}
-        onRequireAuth={() => {
-          setIsPublishOpen(false);
-          openAuthModal();
-        }}
-        onPublished={(newRoute) => {
-          setIsPublishOpen(false);
-          if (activeCategory === "Tất cả" || activeCategory === newRoute.category) {
-            setRoutes((prev) => [newRoute, ...prev.filter((r) => r.id !== newRoute.id)]);
-          }
-          void loadRoutes();
-        }}
-      />
+      {isPublishOpen && (
+        <PublishRouteModal
+          isOpen={isPublishOpen}
+          onClose={() => setIsPublishOpen(false)}
+          availableTrips={availableTrips}
+          initialTrip={availableTrips[0] ?? null}
+          onRequireAuth={() => {
+            setIsPublishOpen(false);
+            openAuthModal();
+          }}
+          onPublished={(newRoute) => {
+            setIsPublishOpen(false);
+            if (activeCategory === "Tất cả" || activeCategory === newRoute.category) {
+              setRoutes((prev) => [newRoute, ...prev.filter((r) => r.id !== newRoute.id)]);
+            }
+            void loadRoutes();
+          }}
+        />
+      )}
 
       {previewRoute && (
         <div
@@ -923,7 +935,7 @@ export function CommunityFeed() {
 
             <div className="community-preview-stops">
               {previewRoute.stops.map((stop, idx) => {
-                const weather = previewRoute.weatherPreview[idx];
+                const weather = previewRoute.weatherPreview.find((w) => w.name === stop.name);
                 return (
                   <div key={`${stop.id}-${idx}`} className="community-preview-stop">
                     <span className="community-preview-num">{idx + 1}</span>

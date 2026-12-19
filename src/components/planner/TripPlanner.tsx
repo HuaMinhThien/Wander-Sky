@@ -45,15 +45,30 @@ import {
   type StopWeatherSlice,
 } from "@/utils/tripGeometry";
 import { getWeatherIcon } from "@/utils/weatherStatus";
-import { PublishRouteModal } from "./PublishRouteModal";
-import { RouteRecommendations } from "./RouteRecommendations";
-
 type PlannerTab = "itinerary" | "recommendations" | "map";
 
 const TripMap = dynamic(() => import("./TripMap").then((m) => m.TripMap), {
   ssr: false,
   loading: () => <div className="map-stage map-loading">Đang tải bản đồ...</div>,
 });
+const RouteRecommendations = dynamic(
+  () => import("./RouteRecommendations").then((m) => m.RouteRecommendations),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rec-loading" role="status" aria-live="polite">
+        <div className="rec-loading-head">
+          <span className="rec-spinner" aria-hidden="true" />
+          <span>Đang tải gợi ý dọc tuyến...</span>
+        </div>
+      </div>
+    ),
+  }
+);
+const PublishRouteModal = dynamic(
+  () => import("./PublishRouteModal").then((m) => m.PublishRouteModal),
+  { ssr: false }
+);
 
 const TRIPS_STORAGE_KEY = "weather-app-trips";
 
@@ -687,26 +702,30 @@ export function TripPlanner() {
     });
   };
 
+  const stopsRef = useRef(trip.stops);
+  stopsRef.current = trip.stops;
+
   const routeKey = useMemo(
     () => trip.stops.map((s) => `${s.lat.toFixed(5)},${s.lon.toFixed(5)}`).join(";"),
     [trip.stops]
   );
 
   useEffect(() => {
-    if (trip.stops.length < 2) {
+    const activeStops = stopsRef.current;
+    if (activeStops.length < 2) {
       setRoadRoute(null);
       return;
     }
 
     const controller = new AbortController();
-    fetchRoadRoute(trip.stops, controller.signal).then((data) => {
+    fetchRoadRoute(activeStops, controller.signal).then((data) => {
       if (!controller.signal.aborted) {
         setRoadRoute(data ? { key: routeKey, data } : null);
       }
     });
 
     return () => controller.abort();
-  }, [routeKey, trip.stops]);
+  }, [routeKey]);
 
   useEffect(() => {
     for (const stop of trip.stops) {
@@ -715,6 +734,9 @@ export function TripPlanner() {
       fetchedWeatherKeysRef.current.add(key);
 
       getWeather(String(stop.lat), String(stop.lon)).then((data) => {
+        if (!data) {
+          fetchedWeatherKeysRef.current.delete(key);
+        }
         setWeatherCache((prev) => ({ ...prev, [key]: data }));
       });
     }
@@ -731,6 +753,27 @@ export function TripPlanner() {
         activeRoadRoute?.legs
       ),
     [trip.stops, trip.departureTime, trip.transportMode, activeRoadRoute]
+  );
+
+  const stopIds = useMemo(() => trip.stops.map((s) => s.id), [trip.stops]);
+
+  const stopWeatherSlices = useMemo(
+    () =>
+      trip.stops.map((stop, idx) => {
+        const weather = weatherCache[coordKey(stop.lat, stop.lon)];
+        return sliceStopWeather(
+          weather?.hourly,
+          trip.date,
+          schedule.stopEtaMinutes[idx] ?? 0,
+          stop.spaceType
+        );
+      }),
+    [trip.stops, weatherCache, trip.date, schedule.stopEtaMinutes]
+  );
+
+  const availableTrips = useMemo(
+    () => [trip, ...savedTrips.filter((t) => t.id !== trip.id)],
+    [trip, savedTrips]
   );
 
   const googleMapsUrl = useMemo(
@@ -1034,18 +1077,12 @@ export function TripPlanner() {
                       onDragEnd={handleDragEnd}
                     >
                       <SortableContext
-                        items={trip.stops.map((s) => s.id)}
+                        items={stopIds}
                         strategy={verticalListSortingStrategy}
                       >
                         {trip.stops.map((stop, idx) => {
                           const leg = schedule.legs[idx];
-                          const weather = weatherCache[coordKey(stop.lat, stop.lon)];
-                          const weatherSlice = sliceStopWeather(
-                            weather?.hourly,
-                            trip.date,
-                            schedule.stopEtaMinutes[idx] ?? 0,
-                            stop.spaceType
-                          );
+                          const weatherSlice = stopWeatherSlices[idx] ?? null;
                           return (
                             <div key={stop.id} className="timeline-node">
                               <SortableStopCard
@@ -1118,16 +1155,19 @@ export function TripPlanner() {
         </section>
       </main>
 
-      <PublishRouteModal
-        isOpen={isSaveModalOpen}
-        onClose={() => setIsSaveModalOpen(false)}
-        mode="save"
-        initialTrip={trip}
-        availableTrips={[trip, ...savedTrips.filter((t) => t.id !== trip.id)]}
-        weatherCache={weatherCache}
-        onSaveLocalTrip={handleCommitSaveTrip}
-        onRequireAuth={openAuthModal}
-      />
+      {isSaveModalOpen && (
+        <PublishRouteModal
+          isOpen={isSaveModalOpen}
+          onClose={() => setIsSaveModalOpen(false)}
+          mode="save"
+          initialTrip={trip}
+          availableTrips={availableTrips}
+          weatherCache={weatherCache}
+          roadLegs={activeRoadRoute?.legs}
+          onSaveLocalTrip={handleCommitSaveTrip}
+          onRequireAuth={openAuthModal}
+        />
+      )}
 
       {isNewTripConfirmOpen && (
         <div

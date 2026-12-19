@@ -334,7 +334,11 @@ out center 50;`;
 export async function POST(req: Request) {
   let body: { waypoints?: unknown; radiusMeters?: unknown };
   try {
-    body = (await req.json()) as { waypoints?: unknown; radiusMeters?: unknown };
+    const parsed: unknown = await req.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
+    body = parsed as { waypoints?: unknown; radiusMeters?: unknown };
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
@@ -348,7 +352,9 @@ export async function POST(req: Request) {
         typeof (w as Waypoint).lat === "number" &&
         typeof (w as Waypoint).lon === "number" &&
         Number.isFinite((w as Waypoint).lat) &&
-        Number.isFinite((w as Waypoint).lon)
+        Number.isFinite((w as Waypoint).lon) &&
+        Math.abs((w as Waypoint).lat) <= 90 &&
+        Math.abs((w as Waypoint).lon) <= 180
     )
     .slice(0, 50);
 
