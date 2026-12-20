@@ -22,8 +22,6 @@
   - [3. Cộng đồng (`/community`)](#3-cộng-đồng-)
 - [Công nghệ & API sử dụng](#công-nghệ--api-sử-dụng)
 - [Phát triển cùng Agent Google Antigravity](#phát-triển-cùng-agent-google-antigravity)
-- [Cài đặt & Chạy dự án](#cài-đặt--chạy-dự-án)
-- [Cấu trúc thư mục](#cấu-trúc-thư-mục)
 - [Tác giả & Liên kết](#tác-giả--liên-kết)
 
 ---
@@ -91,29 +89,6 @@ Dự án được thiết kế, kiểm toán và hoàn thiện theo quy trình c
 - **Kiến trúc UI/UX đa nền tảng:** Phân tích responsive trên mobile/tablet, chuyển Header sang `position: sticky`, thiết kế Tab Bar chuyển nhanh giữa *Lộ trình — Gợi ý — Bản đồ* và giữ trạng thái Leaflet với `ResizeObserver` + `invalidateSize`.
 - **QA & Kiểm toán lỗi:** Rà soát race condition, validation tại API Routes (`/api/places/search`, `/api/places/on-route`), xử lý rollback optimistic UI, đồng bộ múi giờ toàn cầu và retry khi fetch lỗi.
 - **Tối ưu hiệu suất & Trải nghiệm:** Tách bundle bằng `next/dynamic`, thêm cache server/client + in-flight deduplication, tối ưu Canvas rain batching & `tilt3d`, tinh chỉnh scrollbar, `tabular-nums` và `prefers-reduced-motion`.
-
----
-
-## Cấu trúc thư mục
-
-```text
-src/
-├── app/
-│   ├── api/places/          # API Routes bảo mật key (search & on-route Geoapify/Overpass)
-│   ├── community/           # Trang bảng tin Cộng đồng (/community)
-│   ├── planner/             # Trang Lập lộ trình (/planner)
-│   ├── globals.css          # Theme Glassmorphism & responsive toàn cục
-│   └── page.tsx             # Trang Thời tiết (/)
-├── components/
-│   ├── community/           # CommunityFeed
-│   ├── planner/             # TripPlanner, TripMap, RouteRecommendations, PublishRouteModal
-│   ├── ui/                  # GlassSelect, Time24Picker
-│   └── ...                  # Header, AuthButton, WeatherApp, CurrentWeatherCard, Daily/HourlyForecast
-├── lib/                     # Khởi tạo Supabase client
-├── services/                # weatherApi.ts, supabaseRoutes.ts
-├── types/                   # weather.ts, trip.ts, community.ts
-└── utils/                   # weatherCanvas.ts, tripGeometry.ts, tilt3d.ts, weatherStatus.ts
-```
 
 ---
 
