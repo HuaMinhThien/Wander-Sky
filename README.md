@@ -94,39 +94,6 @@ Dự án được thiết kế, kiểm toán và hoàn thiện theo quy trình c
 
 ---
 
-## Cài đặt & Chạy dự án
-
-### 1. Clone repository & cài đặt dependencies
-
-```bash
-git clone https://github.com/HuaMinhThien/Wander-Sky.git
-cd Wander-Sky
-npm install
-```
-
-### 2. Cấu hình biến môi trường
-
-Tạo file `.env.local` ở thư mục gốc:
-
-```env
-NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
-GEOAPIFY_API_KEY=your_geoapify_api_key
-```
-
-> **Lưu ý:** Nếu chưa cấu hình `GEOAPIFY_API_KEY`, hệ thống vẫn tự động fallback sang Photon, Nominatim và Overpass mirrors.
-
-### 3. Chạy ở môi trường local
-
-```bash
-npm run dev       # Chạy development server tại http://localhost:3000
-npm run typecheck # Kiểm tra kiểu TypeScript
-npm run build     # Build bản production
-npm run start     # Chạy production server
-```
-
----
-
 ## Cấu trúc thư mục
 
 ```text
