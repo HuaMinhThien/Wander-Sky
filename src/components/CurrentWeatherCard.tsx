@@ -9,7 +9,6 @@ import { getWeatherIcon } from "@/utils/weatherStatus";
 interface CurrentWeatherCardProps {
   locationName: string | null;
   current: CurrentWeather | null;
-  onAddFavourite: () => void;
 }
 
 const WEEKDAY_LONG_FMT = new Intl.DateTimeFormat("vi-VN", { weekday: "long" });
@@ -18,7 +17,6 @@ const DAY_MONTH_FMT = new Intl.DateTimeFormat("vi-VN", { day: "numeric", month: 
 export function CurrentWeatherCard({
   locationName,
   current,
-  onAddFavourite,
 }: CurrentWeatherCardProps) {
   const heroCardRef = useRef<HTMLDivElement>(null);
   const paramRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -101,15 +99,6 @@ export function CurrentWeatherCard({
         <div className="sec1-m-left">
           <h3>{locationName ?? "---"}</h3>
           <p>{formattedDate}</p>
-          {current && (
-            <button
-              id="btn-add-favourite"
-              type="button"
-              onClick={onAddFavourite}
-            >
-              ⭐ Lưu vào yêu thích
-            </button>
-          )}
         </div>
         <div className="sec1-m-right">
           <img
