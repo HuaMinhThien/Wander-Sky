@@ -2,27 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
 import { AuthButton } from "@/components/AuthButton";
 
-interface HeaderProps {
-  onToggleFavourites?: () => void;
-}
-
-export function Header({ onToggleFavourites }: HeaderProps) {
+export function Header() {
   const pathname = usePathname();
-  const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener("click", handleClickOutside);
-    return () => document.removeEventListener("click", handleClickOutside);
-  }, []);
 
   const isPlanner = pathname.startsWith("/planner");
   const isCommunity = pathname.startsWith("/community");
@@ -102,37 +85,6 @@ export function Header({ onToggleFavourites }: HeaderProps) {
 
       <div className="header-right">
         <AuthButton />
-        {onToggleFavourites && (
-          <div className="settings-dropdown" ref={dropdownRef}>
-            <button
-              type="button"
-              className="settings-summary"
-              id="settings"
-              aria-expanded={isOpen}
-              onClick={() => setIsOpen((prev) => !prev)}
-            >
-              <img src="/images/icon-units.svg" alt="" />
-              <span>Cài đặt</span>
-              <img src="/images/icon-dropdown.svg" alt="" style={{ height: "10px" }} />
-            </button>
-
-            {isOpen && (
-              <div className="settings-content">
-                <button
-                  id="btn-show-favourite"
-                  type="button"
-                  className="btn-settings-action"
-                  onClick={() => {
-                    onToggleFavourites();
-                    setIsOpen(false);
-                  }}
-                >
-                  ⭐ Xem yêu thích
-                </button>
-              </div>
-            )}
-          </div>
-        )}
       </div>
     </header>
   );

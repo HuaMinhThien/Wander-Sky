@@ -3,15 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getLocationCoords, getWeather, reverseGeocode } from "@/services/weatherApi";
 import type { PlaceSearchResult } from "@/types/trip";
-import type { FavouriteLocation, Location, WeatherResponse } from "@/types/weather";
+import type { Location, WeatherResponse } from "@/types/weather";
 import { CurrentWeatherCard } from "./CurrentWeatherCard";
 import { DailyForecast } from "./DailyForecast";
-import { FavouriteList } from "./FavouriteList";
 import { Header } from "./Header";
 import { HourlyForecast } from "./HourlyForecast";
 import { SearchBar } from "./SearchBar";
 
-const FAVOURITES_STORAGE_KEY = "favorite-locations";
 const LAST_LOCATION_STORAGE_KEY = "weather-last-location";
 const DEFAULT_LOCATION: Location = {
   name: "TP. Hồ Chí Minh",
@@ -29,8 +27,6 @@ export function WeatherApp() {
   const [weather, setWeather] = useState<WeatherResponse | null>(null);
   const [selectedDayIndex, setSelectedDayIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
-  const [showFavourites, setShowFavourites] = useState(false);
-  const [favourites, setFavourites] = useState<FavouriteLocation[]>([]);
   const [notice, setNotice] = useState<NoticeState | null>(null);
   const weatherReqIdRef = useRef(0);
 
@@ -63,16 +59,6 @@ export function WeatherApp() {
   }, []);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(FAVOURITES_STORAGE_KEY);
-      const parsed = raw ? JSON.parse(raw) : [];
-      if (Array.isArray(parsed)) {
-        setFavourites(parsed);
-      }
-    } catch {
-      setFavourites([]);
-    }
-
     let initialTarget = DEFAULT_LOCATION;
     try {
       const rawLast = localStorage.getItem(LAST_LOCATION_STORAGE_KEY);
@@ -93,15 +79,6 @@ export function WeatherApp() {
     const timer = window.setTimeout(() => setNotice(null), 3200);
     return () => window.clearTimeout(timer);
   }, [notice]);
-
-  const persistFavourites = (next: FavouriteLocation[]) => {
-    setFavourites(next);
-    try {
-      localStorage.setItem(FAVOURITES_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      setNotice({ type: "error", text: "Không thể lưu danh sách yêu thích vào trình duyệt." });
-    }
-  };
 
   const handleSearch = async (query: string) => {
     setIsLoading(true);
@@ -158,30 +135,6 @@ export function WeatherApp() {
     );
   };
 
-  const handleSelectFavourite = async (fav: FavouriteLocation) => {
-    await loadLocationWeather({ name: fav.name, lat: fav.lat, lon: fav.lon });
-  };
-
-  const handleAddFavourite = () => {
-    if (!location) return;
-    const name = location.name || "Địa điểm không xác định";
-    const exists = favourites.some((item) => item.name === name);
-    if (exists) {
-      setNotice({ type: "info", text: `Địa điểm "${name}" đã có trong danh sách yêu thích.` });
-      return;
-    }
-
-    const next = [...favourites, { name, lat: location.lat, lon: location.lon }];
-    persistFavourites(next);
-    setShowFavourites(true);
-    setNotice({ type: "info", text: `Đã thêm "${name}" vào danh sách yêu thích.` });
-  };
-
-  const handleDeleteFavourite = (index: number) => {
-    const next = favourites.filter((_, i) => i !== index);
-    persistFavourites(next);
-  };
-
   const heroCurrent = useMemo(() => {
     if (!weather) return null;
     if (selectedDayIndex === 0) return weather.current;
@@ -214,7 +167,7 @@ export function WeatherApp() {
 
   return (
     <>
-      <Header onToggleFavourites={() => setShowFavourites((prev) => !prev)} />
+      <Header />
 
       <main>
         <h1 id="title">Hôm nay bầu trời thế nào?</h1>
@@ -243,17 +196,9 @@ export function WeatherApp() {
           </div>
         )}
 
-        <FavouriteList
-          favourites={favourites}
-          visible={showFavourites}
-          onSelect={handleSelectFavourite}
-          onDelete={handleDeleteFavourite}
-        />
-
         <CurrentWeatherCard
           locationName={location?.name ?? null}
           current={heroCurrent}
-          onAddFavourite={handleAddFavourite}
         />
 
         <DailyForecast
