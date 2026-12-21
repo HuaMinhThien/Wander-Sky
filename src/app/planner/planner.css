@@ -371,6 +371,7 @@
   cursor: grab;
   flex-shrink: 0;
   margin-top: 2px;
+  touch-action: none;
 }
 
 .stop-grip:active {
@@ -1292,10 +1293,20 @@
 
   .route-panel {
     min-height: auto;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
   }
 
+  .route-timeline,
   .rec-list {
     max-height: none;
+    overflow-y: visible;
+    overscroll-behavior: auto;
+    touch-action: pan-y;
+  }
+
+  .rec-panel {
+    touch-action: pan-y;
   }
 
   .map-stage,
@@ -1991,9 +2002,16 @@
 .route-modal-card,
 .route-modal-weather-list,
 .map-search-dropdown {
-  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+.saved-trips-dropdown,
+.route-modal-card,
+.route-modal-weather-list,
+.map-search-dropdown {
+  overscroll-behavior: contain;
 }
 
 .route-modal-weather-list::-webkit-scrollbar,
