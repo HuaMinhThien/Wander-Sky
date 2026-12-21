@@ -1050,7 +1050,9 @@ button.sec2-daily-box:focus-visible {
     flex-direction: column;
     gap: 10px;
     overflow-y: auto;
-    overflow-x: clip;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
     scrollbar-width: thin;
     scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
 }
@@ -1095,13 +1097,15 @@ button.sec2-daily-box:focus-visible {
         box-shadow 0.25s ease;
 }
 
-.sec3-hourly-box:hover {
-    transform: translateX(4px);
-    border-color: rgba(129, 140, 248, 0.5);
-    box-shadow:
-        0 10px 22px rgba(0, 0, 0, 0.28),
-        0 0 14px rgba(99, 102, 241, 0.22),
-        inset 0 1px 0 rgba(255, 255, 255, 0.35);
+@media (hover: hover) and (pointer: fine) {
+    .sec3-hourly-box:hover {
+        transform: translateX(4px);
+        border-color: rgba(129, 140, 248, 0.5);
+        box-shadow:
+            0 10px 22px rgba(0, 0, 0, 0.28),
+            0 0 14px rgba(99, 102, 241, 0.22),
+            inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    }
 }
 
 .sec3-hourly-box.is-now {
@@ -1393,18 +1397,25 @@ button.sec2-daily-box:focus-visible {
 
 .sec3-hourly,
 .favourite-location {
-    overscroll-behavior: contain;
+    overscroll-behavior: auto;
     scrollbar-width: thin;
     scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
 }
 
-/* Lighter GPU compositing on mobile */
+/* Lighter GPU compositing & smooth mobile touch scrolling */
 @media (max-width: 768px) {
     .sec1-main-box,
     .sec1-param-box,
+    .sec2-daily-box,
     .sec3-hourly-forecast {
         backdrop-filter: blur(8px);
         -webkit-backdrop-filter: blur(8px);
+    }
+
+    .sec3-hourly {
+        max-height: 380px;
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-y;
     }
 
     .sec3-hourly-box > img {
