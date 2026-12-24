@@ -1146,7 +1146,7 @@ export function TripPlanner() {
                     </strong>
                   </div>
                   <div className="summary-stat">
-                    <span className="summary-label">Tổng thời gian của lộ trình</span>
+                    <span className="summary-label">Tổng thời gian</span>
                     <strong className="summary-value">
                       {trip.stops.length >= 2 ? formatDuration(totalRouteMinutes) : "0p"}
                     </strong>
