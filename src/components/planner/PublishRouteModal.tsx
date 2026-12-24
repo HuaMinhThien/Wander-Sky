@@ -273,6 +273,8 @@ export function PublishRouteModal({
         legs: [],
         totalDistanceKm: 0,
         totalTravelMinutes: 0,
+        totalStayMinutes: 0,
+        totalDurationMinutes: 0,
       };
     }
     return computeTripSchedule(

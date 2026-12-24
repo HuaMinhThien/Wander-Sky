@@ -118,6 +118,8 @@ export interface TripSchedule {
   legs: LegSummary[];
   totalDistanceKm: number;
   totalTravelMinutes: number;
+  totalStayMinutes: number;
+  totalDurationMinutes: number;
 }
 
 export function computeTripSchedule(
@@ -132,6 +134,7 @@ export function computeTripSchedule(
   let cursorMinutes = parseClockMinutes(departureTime);
   let totalDistanceKm = 0;
   let totalTravelMinutes = 0;
+  let totalStayMinutes = 0;
   const hasExactLegs = routeLegs?.length === Math.max(0, stops.length - 1);
 
   for (let i = 0; i < stops.length; i++) {
@@ -143,6 +146,9 @@ export function computeTripSchedule(
       stopLabels.push(`Xuất phát ${formatClock(cursorMinutes)}`);
     } else {
       stopLabels.push(`Đến ${formatClock(cursorMinutes)}`);
+      // Stop 0 is the departure point (stay selector is hidden in the UI),
+      // while all subsequent stops (including the final stop) carry stayMinutes.
+      totalStayMinutes += Math.max(0, current.stayMinutes);
     }
 
     const next = stops[i + 1];
@@ -165,7 +171,15 @@ export function computeTripSchedule(
     }
   }
 
-  return { stopLabels, stopEtaMinutes, legs, totalDistanceKm, totalTravelMinutes };
+  return {
+    stopLabels,
+    stopEtaMinutes,
+    legs,
+    totalDistanceKm,
+    totalTravelMinutes,
+    totalStayMinutes,
+    totalDurationMinutes: totalTravelMinutes + totalStayMinutes,
+  };
 }
 
 export interface StopWeatherSlice {

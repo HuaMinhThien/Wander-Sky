@@ -563,7 +563,8 @@
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.68);
+  font-weight: 600;
+  color: #7dd3fc;
 }
 
 .btn-add-stop-dashed {
@@ -609,6 +610,7 @@
   padding: 10px;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: 3px;
 }
 
