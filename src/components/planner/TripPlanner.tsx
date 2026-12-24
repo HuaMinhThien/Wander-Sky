@@ -755,6 +755,15 @@ export function TripPlanner() {
     [trip.stops, trip.departureTime, trip.transportMode, activeRoadRoute]
   );
 
+  const totalRouteMinutes = useMemo(
+    () =>
+      trip.stops.length >= 2
+        ? schedule.totalTravelMinutes +
+          trip.stops.slice(1).reduce((sum, s) => sum + Math.max(0, s.stayMinutes), 0)
+        : 0,
+    [trip.stops, schedule.totalTravelMinutes]
+  );
+
   const stopIds = useMemo(() => trip.stops.map((s) => s.id), [trip.stops]);
 
   const stopWeatherSlices = useMemo(
@@ -1101,7 +1110,13 @@ export function TripPlanner() {
                                   <span className="route-leg-line" aria-hidden="true" />
                                   <span className="route-leg-info">
                                     <TransportIcon mode={trip.transportMode} />
-                                    {formatDistance(leg.distanceKm)} · {formatDuration(leg.travelMinutes)}
+                                    <span className="route-leg-distance">
+                                      {formatDistance(leg.distanceKm)}
+                                    </span>
+                                    <span className="route-leg-sep" aria-hidden="true">·</span>
+                                    <span className="route-leg-duration">
+                                      {formatDuration(leg.travelMinutes)}
+                                    </span>
                                   </span>
                                 </div>
                               )}
@@ -1131,9 +1146,9 @@ export function TripPlanner() {
                     </strong>
                   </div>
                   <div className="summary-stat">
-                    <span className="summary-label">Tổng thời gian di chuyển của lộ trình</span>
+                    <span className="summary-label">Tổng thời gian</span>
                     <strong className="summary-value">
-                      {trip.stops.length >= 2 ? formatDuration(schedule.totalDurationMinutes) : "0p"}
+                      {trip.stops.length >= 2 ? formatDuration(totalRouteMinutes) : "0p"}
                     </strong>
                   </div>
                   <div className="summary-stat">
