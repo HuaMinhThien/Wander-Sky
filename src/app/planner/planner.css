@@ -749,14 +749,14 @@
   border-radius: 20px;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  background: #121933;
+  background: #e8eef5;
 }
 
 .map-loading {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #cbd5e1;
+  color: #334155;
   font-size: 14px;
 }
 
@@ -765,11 +765,11 @@
   height: 100%;
   min-height: 580px;
   z-index: 1;
-  background: #121933;
+  background: #e8eef5;
 }
 
 .map-canvas .leaflet-tile-pane {
-  filter: brightness(0.76) contrast(1.06) saturate(0.68) hue-rotate(8deg);
+  filter: saturate(1.06) contrast(1.02) brightness(1.02);
 }
 
 .map-canvas .leaflet-control-attribution {
