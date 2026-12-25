@@ -465,6 +465,8 @@ export function PublishRouteModal({
         weatherPreview,
         weatherFitScore,
         distanceKm: schedule.totalDistanceKm,
+        // Keep DB duration_minutes strictly as travel time so existing rows stay consistent;
+        // UI computes total trip duration by adding stop stayMinutes.
         durationMinutes: schedule.totalTravelMinutes,
         departureDate: updatedTrip.date,
         departureTime: updatedTrip.departureTime,
@@ -774,7 +776,9 @@ export function PublishRouteModal({
                 <span>·</span>
                 <span>
                   {selectedTrip.stops.length >= 2
-                    ? formatDuration(schedule.totalTravelMinutes)
+                    ? schedule.totalStayMinutes > 0
+                      ? `Di chuyển ${formatDuration(schedule.totalTravelMinutes)} · Dừng ${formatDuration(schedule.totalStayMinutes)} · Tổng ${formatDuration(schedule.totalDurationMinutes)}`
+                      : `Di chuyển ${formatDuration(schedule.totalTravelMinutes)}`
                     : "0p"}
                 </span>
                 <span>·</span>

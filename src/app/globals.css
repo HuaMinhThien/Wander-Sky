@@ -223,9 +223,10 @@ main {
 
 #title {
     grid-column: 1 / -1;
-    font-size: clamp(1.85rem, 4vw, 3.4rem);
+    font-size: clamp(1.6rem, 4vw, 3.4rem);
     text-align: center;
     line-height: 1.15;
+    text-wrap: balance;
 }
 
 .sec-search {
@@ -421,8 +422,17 @@ main {
     box-shadow: 0 4px 16px rgba(68, 85, 218, 0.4);
     cursor: pointer;
     font-size: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     flex-shrink: 0;
     transition: background-color 0.2s ease, transform 0.15s ease;
+}
+
+.btn-search-icon {
+    display: none;
+    width: 18px;
+    height: 18px;
 }
 
 #btn-search:hover:not(:disabled) {
@@ -621,10 +631,16 @@ main {
     transform-style: preserve-3d;
 }
 
-.sec1-m-right img {
+.sec1-m-right img,
+.sec1-m-right .weather-svg-icon {
     height: clamp(64px, 8vw, 100px);
     width: auto;
     animation: float 4s ease-in-out infinite;
+}
+
+.sec1-m-right .weather-svg-icon {
+    width: clamp(64px, 8vw, 100px);
+    flex-shrink: 0;
 }
 
 .sec1-m-right p {
@@ -814,37 +830,40 @@ main {
     box-shadow: 0 0 10px rgba(129, 140, 248, 0.65);
 }
 
-.param-wind-layout {
-    display: flex;
+.param-wind-header {
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    height: 100%;
+    min-height: 46px;
 }
 
-.param-wind-info {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 12px;
-    min-width: 0;
+.param-sub-meta {
+    font-size: 12px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.68);
+    font-variant-numeric: tabular-nums;
 }
 
-.param-wind-info .current-param {
+.precip-prob-badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(129, 140, 248, 0.4);
+    background: rgba(129, 140, 248, 0.14);
+    color: #c7d2fe;
     white-space: nowrap;
-    font-size: clamp(1.05rem, 1.65vw, 1.45rem);
+    font-variant-numeric: tabular-nums;
 }
 
 .wind-compass {
-    width: 62px;
-    height: 62px;
+    width: 48px;
+    height: 48px;
     flex-shrink: 0;
 }
 
 .compass-label {
-    font-size: 7.5px;
-    font-weight: 600;
-    fill: rgba(255, 255, 255, 0.65);
+    font-size: 9px;
+    font-weight: 700;
+    fill: rgba(255, 255, 255, 0.72);
     user-select: none;
 }
 
@@ -1151,18 +1170,37 @@ button.sec2-daily-box:focus-visible {
     box-shadow: 0 0 8px #38bdf8;
 }
 
-.sec3-hourly-box > img {
-    order: -1;
+.sec3-hourly-box > img,
+.sec3-hourly-box > .hourly-weather-icon {
     height: 32px;
     width: 32px;
+    flex-shrink: 0;
     object-fit: contain;
     filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.35));
+}
+
+.hourly-rain-prob {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 12px;
+    font-weight: 600;
+    color: rgba(186, 230, 253, 0.6);
+    font-variant-numeric: tabular-nums;
+    min-width: 44px;
+    justify-content: flex-end;
+}
+
+.hourly-rain-prob.is-high {
+    color: #38bdf8;
 }
 
 .hourly-temp {
     font-size: 17px;
     font-weight: 700;
     color: #ffffff;
+    min-width: 34px;
+    text-align: right;
     text-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
 }
 
@@ -1298,6 +1336,29 @@ button.sec2-daily-box:focus-visible {
         gap: 16px;
     }
 
+    .sec-search {
+        gap: 8px;
+    }
+
+    #btn-search {
+        min-width: 46px;
+        width: 46px;
+        padding: 0;
+    }
+
+    .btn-search-text {
+        display: none;
+    }
+
+    .btn-search-icon {
+        display: block;
+    }
+
+    #title {
+        font-size: clamp(1.45rem, 6.2vw, 2rem);
+        padding: 0 4px;
+    }
+
     .sec1-main-box {
         flex-direction: column;
         text-align: center;
@@ -1345,15 +1406,6 @@ button.sec2-daily-box:focus-visible {
     .header-nav-tab svg {
         width: 14px;
         height: 14px;
-    }
-
-    .sec-search {
-        flex-direction: column;
-        gap: 10px;
-    }
-
-    #btn-search {
-        width: 100%;
     }
 
     .sec3-title {
@@ -1418,7 +1470,8 @@ button.sec2-daily-box:focus-visible {
         touch-action: pan-y;
     }
 
-    .sec3-hourly-box > img {
+    .sec3-hourly-box > img,
+    .sec3-hourly-box > .hourly-weather-icon {
         filter: none;
     }
 }

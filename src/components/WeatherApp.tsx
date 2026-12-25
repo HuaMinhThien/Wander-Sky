@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getLocationCoords, getWeather, reverseGeocode } from "@/services/weatherApi";
 import type { PlaceSearchResult } from "@/types/trip";
 import type { Location, WeatherResponse } from "@/types/weather";
+import { getLocationCurrentHour } from "@/utils/weatherStatus";
 import { CurrentWeatherCard } from "./CurrentWeatherCard";
 import { DailyForecast } from "./DailyForecast";
 import { Header } from "./Header";
@@ -135,33 +136,74 @@ export function WeatherApp() {
     );
   };
 
-  const heroCurrent = useMemo(() => {
-    if (!weather) return null;
-    if (selectedDayIndex === 0) return weather.current;
+  const heroMeta = useMemo(() => {
+    if (!weather) {
+      return {
+        current: null,
+        precipitationProbability: null as number | null,
+        sunrise: undefined as string | undefined,
+        sunset: undefined as string | undefined,
+      };
+    }
 
     const { daily, hourly } = weather;
-    const dateStr = daily.time[selectedDayIndex];
-    if (!dateStr) return weather.current;
-
     const dayStart = selectedDayIndex * 24;
+
+    if (selectedDayIndex === 0) {
+      const currentHour = getLocationCurrentHour(weather.current.time, weather.timezone);
+      const dayDate = weather.current.time.slice(0, 10);
+      const matchKey = `${dayDate}T${String(currentHour).padStart(2, "0")}:00`;
+      const matchIdx = hourly.time.indexOf(matchKey);
+      const fallbackIdx = Math.min(currentHour, Math.max(0, hourly.time.length - 1));
+      const probIdx = matchIdx !== -1 ? matchIdx : fallbackIdx;
+      const rawProb = hourly.precipitation_probability?.[probIdx];
+      return {
+        current: weather.current,
+        precipitationProbability:
+          typeof rawProb === "number" && Number.isFinite(rawProb) ? Math.round(rawProb) : null,
+        sunrise: daily.sunrise?.[0],
+        sunset: daily.sunset?.[0],
+      };
+    }
+
+    const dateStr = daily.time[selectedDayIndex];
+    if (!dateStr) {
+      return {
+        current: weather.current,
+        precipitationProbability: null,
+        sunrise: daily.sunrise?.[0],
+        sunset: daily.sunset?.[0],
+      };
+    }
+
     const dayHumidity = hourly.relative_humidity_2m?.slice(dayStart, dayStart + 24) ?? [];
     const avgHumidity =
       dayHumidity.length > 0
         ? Math.round(dayHumidity.reduce((sum, v) => sum + v, 0) / dayHumidity.length)
         : 0;
+    const dayProbs = (hourly.precipitation_probability?.slice(dayStart, dayStart + 24) ?? []).filter(
+      (v): v is number => typeof v === "number" && Number.isFinite(v)
+    );
+    const maxProb = dayProbs.length > 0 ? Math.round(Math.max(...dayProbs)) : null;
     const temp = Math.round(daily.temperature_2m_max[selectedDayIndex] ?? 0);
 
     return {
-      time: `${dateStr}T12:00`,
-      interval: 0,
-      temperature_2m: temp,
-      apparent_temperature: Math.round(
-        daily.apparent_temperature_max?.[selectedDayIndex] ?? temp
-      ),
-      relative_humidity_2m: avgHumidity,
-      wind_speed_10m: daily.wind_speed_10m_max?.[selectedDayIndex] ?? 0,
-      precipitation: daily.precipitation_sum?.[selectedDayIndex] ?? 0,
-      weather_code: daily.weather_code[selectedDayIndex] ?? 0,
+      current: {
+        time: `${dateStr}T12:00`,
+        interval: 0,
+        temperature_2m: temp,
+        apparent_temperature: Math.round(
+          daily.apparent_temperature_max?.[selectedDayIndex] ?? temp
+        ),
+        relative_humidity_2m: avgHumidity,
+        wind_speed_10m: daily.wind_speed_10m_max?.[selectedDayIndex] ?? 0,
+        wind_direction_10m: daily.wind_direction_10m_dominant?.[selectedDayIndex],
+        precipitation: daily.precipitation_sum?.[selectedDayIndex] ?? 0,
+        weather_code: daily.weather_code[selectedDayIndex] ?? 0,
+      },
+      precipitationProbability: maxProb,
+      sunrise: daily.sunrise?.[selectedDayIndex],
+      sunset: daily.sunset?.[selectedDayIndex],
     };
   }, [weather, selectedDayIndex]);
 
@@ -198,7 +240,11 @@ export function WeatherApp() {
 
         <CurrentWeatherCard
           locationName={location?.name ?? null}
-          current={heroCurrent}
+          current={heroMeta.current}
+          precipitationProbability={heroMeta.precipitationProbability}
+          sunrise={heroMeta.sunrise}
+          sunset={heroMeta.sunset}
+          isDailySummary={selectedDayIndex > 0}
         />
 
         <DailyForecast
@@ -212,6 +258,8 @@ export function WeatherApp() {
           daily={weather?.daily ?? null}
           selectedDayIndex={selectedDayIndex}
           onSelectDay={setSelectedDayIndex}
+          timezone={weather?.timezone}
+          currentTime={weather?.current.time}
         />
       </main>
     </>
