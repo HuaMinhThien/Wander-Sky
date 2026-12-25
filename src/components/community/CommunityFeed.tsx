@@ -924,10 +924,7 @@ export function CommunityFeed() {
                       <span className="card-category-pill">{route.category}</span>
                     )}
                     <span className="card-meta-pill">
-                      {formatDistance(route.distanceKm)} ·{" "}
-                      {stayMinutes > 0
-                        ? `Tổng ${formatDuration(totalTripMinutes)}`
-                        : `Đi ${formatDuration(travelMinutes)}`}
+                      {formatDistance(route.distanceKm)} · Tổng {formatDuration(totalTripMinutes)}
                     </span>
                     {stayMinutes > 0 && (
                       <span className="card-meta-pill">
@@ -1134,9 +1131,7 @@ export function CommunityFeed() {
                 {formatDistance(previewRoute.distanceKm)}
               </span>
               <span className="card-meta-pill">
-                {stayMinutes > 0
-                  ? `Tổng ${formatDuration(totalTripMinutes)}`
-                  : `Di chuyển ${formatDuration(travelMinutes)}`}
+                Tổng {formatDuration(totalTripMinutes)}
               </span>
               {stayMinutes > 0 && (
                 <span className="card-meta-pill">
