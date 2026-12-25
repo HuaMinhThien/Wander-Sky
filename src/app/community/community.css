@@ -401,21 +401,6 @@
   white-space: nowrap;
 }
 
-/* Lightweight route mini-map SVG */
-.route-minimap {
-  width: 100%;
-  border-radius: 12px;
-  background: rgba(11, 16, 56, 0.55);
-  border: 1px solid rgba(56, 189, 248, 0.16);
-  padding: 4px 8px;
-}
-
-.route-minimap-svg {
-  display: block;
-  width: 100%;
-  height: 54px;
-}
-
 /* Weather strip */
 .route-weather-strip {
   background: rgba(255, 255, 255, 0.06);

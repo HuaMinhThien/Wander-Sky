@@ -216,90 +216,6 @@ function resolveStopWeatherPreview(
   return { byStopIndex, unmatched };
 }
 
-function RouteMiniMap({ stops }: { stops: TripStop[] }) {
-  const validStops = stops.filter(
-    (s) => Number.isFinite(s.lat) && Number.isFinite(s.lon)
-  );
-  if (validStops.length < 2) return null;
-
-  const width = 280;
-  const height = 54;
-  const padX = 16;
-  const padY = 12;
-
-  const avgLat = validStops.reduce((sum, s) => sum + s.lat, 0) / validStops.length;
-  const cosLat = Math.max(0.2, Math.cos((avgLat * Math.PI) / 180));
-
-  const projected = validStops.map((s) => ({
-    x: s.lon * cosLat,
-    y: -s.lat,
-  }));
-
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-  for (const p of projected) {
-    if (p.x < minX) minX = p.x;
-    if (p.x > maxX) maxX = p.x;
-    if (p.y < minY) minY = p.y;
-    if (p.y > maxY) maxY = p.y;
-  }
-
-  const spanX = Math.max(maxX - minX, 0.0001);
-  const spanY = Math.max(maxY - minY, 0.0001);
-  const drawW = width - padX * 2;
-  const drawH = height - padY * 2;
-  const scale = Math.min(drawW / spanX, drawH / spanY);
-  const offsetX = padX + (drawW - (maxX - minX) * scale) / 2;
-  const offsetY = padY + (drawH - (maxY - minY) * scale) / 2;
-
-  const points = projected.map((p) => ({
-    x: Math.round((offsetX + (p.x - minX) * scale) * 10) / 10,
-    y: Math.round((offsetY + (p.y - minY) * scale) * 10) / 10,
-  }));
-
-  const polylinePoints = points.map((p) => `${p.x},${p.y}`).join(" ");
-
-  return (
-    <div className="route-minimap" aria-hidden="true">
-      <svg viewBox={`0 0 ${width} ${height}`} className="route-minimap-svg" preserveAspectRatio="xMidYMid meet">
-        <polyline
-          points={polylinePoints}
-          fill="none"
-          stroke="rgba(56, 189, 248, 0.24)"
-          strokeWidth="6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <polyline
-          points={polylinePoints}
-          fill="none"
-          stroke="#38bdf8"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        {points.map((pt, idx) => {
-          const isStart = idx === 0;
-          const isEnd = idx === points.length - 1;
-          return (
-            <circle
-              key={idx}
-              cx={pt.x}
-              cy={pt.y}
-              r={isStart || isEnd ? 4.2 : 2.8}
-              fill={isStart ? "#38bdf8" : isEnd ? "#4ade80" : "#e2e8f0"}
-              stroke="#0b1038"
-              strokeWidth="1.5"
-            />
-          );
-        })}
-      </svg>
-    </div>
-  );
-}
-
 export function CommunityFeed() {
   const router = useRouter();
   const [routes, setRoutes] = useState<CommunityRoute[]>([]);
@@ -850,8 +766,6 @@ export function CommunityFeed() {
                     </span>
                   </div>
 
-                  <RouteMiniMap stops={route.stops} />
-
                   <div
                     className="route-weather-strip"
                     aria-label={
@@ -1140,8 +1054,6 @@ export function CommunityFeed() {
               )}
               <span className="card-meta-pill">{previewRoute.stops.length} điểm dừng</span>
             </div>
-
-            <RouteMiniMap stops={previewRoute.stops} />
 
             <p className="community-preview-snapshot-note">
               {hasSnapshot
