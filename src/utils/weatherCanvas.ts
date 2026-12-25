@@ -1,3 +1,5 @@
+import { isNightAtTime } from "./weatherStatus";
+
 export type WeatherEffectType =
   | "sunny"
   | "partly-cloudy"
@@ -43,11 +45,12 @@ export function getWeatherEffectType(weatherCode: number): WeatherEffectType {
   return WEATHER_EFFECT_MAP[weatherCode] ?? "sunny";
 }
 
-export function isNightTime(timeString?: string): boolean {
-  if (!timeString) return false;
-  const hour = new Date(timeString).getHours();
-  if (Number.isNaN(hour)) return false;
-  return hour < 6 || hour >= 18;
+export function isNightTime(
+  timeString?: string,
+  sunrise?: string,
+  sunset?: string
+): boolean {
+  return isNightAtTime(timeString, sunrise, sunset);
 }
 
 interface CloudPuffOffset {

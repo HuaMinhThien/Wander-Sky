@@ -388,10 +388,10 @@ export async function getWeather(
         latitude: lat,
         longitude: lon,
         current:
-          "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,wind_speed_10m,weather_code",
+          "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,wind_speed_10m,wind_direction_10m,weather_code",
         hourly: "temperature_2m,weather_code,relative_humidity_2m,precipitation_probability",
         daily:
-          "weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,precipitation_sum,wind_speed_10m_max",
+          "weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,precipitation_sum,wind_speed_10m_max,wind_direction_10m_dominant,sunrise,sunset",
         timezone: "auto",
       });
 

@@ -4,23 +4,42 @@ import { useEffect, useRef } from "react";
 import type { CurrentWeather } from "@/types/weather";
 import { attach3DTilt } from "@/utils/tilt3d";
 import { isNightTime, startWeatherCanvas } from "@/utils/weatherCanvas";
-import { getWeatherIcon } from "@/utils/weatherStatus";
+import { getWindCardinalVi } from "@/utils/weatherStatus";
+import { WeatherIcon } from "./WeatherIcon";
 
 interface CurrentWeatherCardProps {
   locationName: string | null;
   current: CurrentWeather | null;
+  precipitationProbability?: number | null;
+  sunrise?: string;
+  sunset?: string;
+  isDailySummary?: boolean;
 }
 
-const WEEKDAY_LONG_FMT = new Intl.DateTimeFormat("vi-VN", { weekday: "long" });
-const DAY_MONTH_FMT = new Intl.DateTimeFormat("vi-VN", { day: "numeric", month: "long" });
+const WEEKDAY_LONG_FMT = new Intl.DateTimeFormat("vi-VN", {
+  weekday: "long",
+  timeZone: "UTC",
+});
+const DAY_MONTH_FMT = new Intl.DateTimeFormat("vi-VN", {
+  day: "numeric",
+  month: "long",
+  timeZone: "UTC",
+});
 
 export function CurrentWeatherCard({
   locationName,
   current,
+  precipitationProbability = null,
+  sunrise,
+  sunset,
+  isDailySummary = false,
 }: CurrentWeatherCardProps) {
   const heroCardRef = useRef<HTMLDivElement>(null);
   const paramRefs = useRef<(HTMLDivElement | null)[]>([]);
   const weatherCanvasRef = useRef<HTMLCanvasElement>(null);
+
+  const isNight =
+    current && !isDailySummary ? isNightTime(current.time, sunrise, sunset) : false;
 
   useEffect(() => {
     const cleanups: (() => void)[] = [];
@@ -43,19 +62,18 @@ export function CurrentWeatherCard({
       ctx?.clearRect(0, 0, canvas.width, canvas.height);
       return;
     }
-    return startWeatherCanvas(
-      canvas,
-      current.weather_code,
-      isNightTime(current.time)
-    );
-  }, [current?.weather_code, current?.time]);
+    return startWeatherCanvas(canvas, current.weather_code, isNight);
+  }, [current?.weather_code, current?.time, isNight]);
 
   let formattedDate = "--, --, ----";
   if (current) {
-    const date = new Date(current.time);
+    const isoDate = current.time.slice(0, 10);
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(isoDate)
+      ? new Date(`${isoDate}T12:00:00Z`)
+      : new Date(current.time);
     const weekday = WEEKDAY_LONG_FMT.format(date);
     const dayMonth = DAY_MONTH_FMT.format(date);
-    formattedDate = `${weekday}, ${dayMonth}, ${date.getFullYear()}`;
+    formattedDate = `${weekday}, ${dayMonth}, ${date.getUTCFullYear()}`;
   }
 
   const tempDiff = current
@@ -81,7 +99,11 @@ export function CurrentWeatherCard({
     : 0;
 
   const windSpeed = current ? current.wind_speed_10m : 0;
-  const windAngle = current ? Math.round((windSpeed * 13) % 360) : 0;
+  const rawWindDir = current?.wind_direction_10m;
+  const hasWindDir = typeof rawWindDir === "number" && Number.isFinite(rawWindDir);
+  const windAngle = hasWindDir ? ((Math.round(rawWindDir) % 360) + 360) % 360 : 0;
+  const windCardinal = hasWindDir ? getWindCardinalVi(windAngle) : null;
+  const windDirectionLabel = hasWindDir && windCardinal ? `${windCardinal} · ${windAngle}°` : "Chưa có hướng";
   const windSwayDuration = windSpeed > 0 ? Math.max(1.4, 4.2 - windSpeed * 0.06) : 0;
 
   const precipValue = current ? current.precipitation : 0;
@@ -101,9 +123,10 @@ export function CurrentWeatherCard({
           <p>{formattedDate}</p>
         </div>
         <div className="sec1-m-right">
-          <img
-            src={current ? getWeatherIcon(current.weather_code) : "/images/icon-rain.webp"}
-            alt=""
+          <WeatherIcon
+            weatherCode={current ? current.weather_code : 61}
+            isNight={isNight}
+            className="hero-weather-icon"
           />
           <p>{current ? `${current.temperature_2m}°` : "--°"}</p>
         </div>
@@ -217,18 +240,15 @@ export function CurrentWeatherCard({
             paramRefs.current[2] = el;
           }}
         >
-          <div className="param-wind-layout">
-            <div className="param-wind-info">
-              <p className="title-param">Gió</p>
-              <p className="current-param">
-                {current ? `${current.wind_speed_10m} km/h` : "-- km/h"}
-              </p>
-            </div>
+          <div className="param-header param-wind-header">
+            <p className="title-param">Gió</p>
             <svg
               className="wind-compass"
               viewBox="0 0 64 64"
               fill="none"
-              aria-hidden="true"
+              role={hasWindDir ? "img" : undefined}
+              aria-label={hasWindDir ? `Hướng gió ${windDirectionLabel}` : undefined}
+              aria-hidden={hasWindDir ? undefined : true}
             >
               <circle
                 cx="32"
@@ -251,40 +271,44 @@ export function CurrentWeatherCard({
                 <line x1="32" y1="55.5" x2="32" y2="59" />
                 <line x1="5" y1="32" x2="8.5" y2="32" />
                 <line x1="55.5" y1="32" x2="59" y2="32" />
-                <line x1="13" y1="13" x2="15.5" y2="15.5" strokeOpacity="0.45" />
-                <line x1="51" y1="13" x2="48.5" y2="15.5" strokeOpacity="0.45" />
-                <line x1="13" y1="51" x2="15.5" y2="48.5" strokeOpacity="0.45" />
-                <line x1="51" y1="51" x2="48.5" y2="48.5" strokeOpacity="0.45" />
               </g>
-              <text x="32" y="14.5" textAnchor="middle" className="compass-label compass-label--n">B</text>
-              <text x="51" y="34.5" textAnchor="middle" className="compass-label">Đ</text>
-              <text x="32" y="54" textAnchor="middle" className="compass-label">N</text>
-              <text x="13" y="34.5" textAnchor="middle" className="compass-label">T</text>
-              <g
-                className="compass-needle-wrap"
-                style={{ transform: `rotate(${windAngle}deg)` }}
-              >
+              <text x="32" y="16" textAnchor="middle" className="compass-label compass-label--n">B</text>
+              <text x="49.5" y="35.5" textAnchor="middle" className="compass-label">Đ</text>
+              <text x="32" y="53.5" textAnchor="middle" className="compass-label">N</text>
+              <text x="14.5" y="35.5" textAnchor="middle" className="compass-label">T</text>
+              {hasWindDir && (
                 <g
-                  className={windSpeed > 0 ? "compass-needle-sway" : undefined}
-                  style={
-                    windSpeed > 0
-                      ? { animationDuration: `${windSwayDuration.toFixed(2)}s` }
-                      : undefined
-                  }
+                  className="compass-needle-wrap"
+                  style={{ transform: `rotate(${windAngle}deg)` }}
                 >
-                  <polygon
-                    points="32,14 35.2,32 32,29.5 28.8,32"
-                    fill="#38bdf8"
-                  />
-                  <polygon
-                    points="32,50 35.2,32 32,34.5 28.8,32"
-                    fill="rgba(255,255,255,0.45)"
-                  />
-                  <circle cx="32" cy="32" r="2.6" fill="#ffffff" />
+                  <g
+                    className={windSpeed > 0 ? "compass-needle-sway" : undefined}
+                    style={
+                      windSpeed > 0
+                        ? { animationDuration: `${windSwayDuration.toFixed(2)}s` }
+                        : undefined
+                    }
+                  >
+                    <polygon
+                      points="32,14 35.2,32 32,29.5 28.8,32"
+                      fill="#38bdf8"
+                    />
+                    <polygon
+                      points="32,50 35.2,32 32,34.5 28.8,32"
+                      fill="rgba(255,255,255,0.45)"
+                    />
+                    <circle cx="32" cy="32" r="2.6" fill="#ffffff" />
+                  </g>
                 </g>
-              </g>
+              )}
             </svg>
           </div>
+          <p className="current-param">
+            {current ? `${current.wind_speed_10m} km/h` : "-- km/h"}
+          </p>
+          <p className="param-sub-meta">
+            {current ? windDirectionLabel : "--"}
+          </p>
         </div>
 
         <div
@@ -317,9 +341,16 @@ export function CurrentWeatherCard({
               />
             </svg>
           </div>
-          <p className="current-param">
-            {current ? `${current.precipitation} mm` : "-- mm"}
-          </p>
+          <div className="param-value-row">
+            <p className="current-param">
+              {current ? `${current.precipitation} mm` : "-- mm"}
+            </p>
+            {precipitationProbability !== null && (
+              <span className="precip-prob-badge" title={isDailySummary ? "Xác suất mưa cao nhất trong ngày" : "Xác suất mưa giờ hiện tại"}>
+                {isDailySummary ? `Tối đa ${precipitationProbability}%` : `${precipitationProbability}%`}
+              </span>
+            )}
+          </div>
           <div className="param-meter" aria-hidden="true">
             <div
               className="param-meter-fill param-meter-fill--indigo"

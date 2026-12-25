@@ -591,7 +591,10 @@ export async function fetchCommunityRoutes(params?: {
   return routes;
 }
 
-export async function fetchCommunityRouteAsTrip(routeId: string): Promise<Trip | null> {
+export async function fetchCommunityRouteAsTrip(
+  routeId: string,
+  onDateAdjusted?: (oldDate: string, newDate: string) => void
+): Promise<Trip | null> {
   if (!UUID_RE.test(routeId)) return null;
   const client = getSupabaseClient();
   if (!client) return null;
@@ -612,10 +615,18 @@ export async function fetchCommunityRouteAsTrip(routeId: string): Promise<Trip |
     stops: unknown;
   };
 
+  const today = getLocalTodayDate();
+  const isValidDate = /^\d{4}-\d{2}-\d{2}$/.test(row.departure_date);
+  let resolvedDate = isValidDate ? row.departure_date : today;
+  if (isValidDate && row.departure_date < today) {
+    resolvedDate = today;
+    onDateAdjusted?.(row.departure_date, today);
+  }
+
   return {
     id: crypto.randomUUID(),
     name: row.title?.trim() || "Lộ trình từ cộng đồng",
-    date: /^\d{4}-\d{2}-\d{2}$/.test(row.departure_date) ? row.departure_date : getLocalTodayDate(),
+    date: resolvedDate,
     departureTime: /^\d{2}:\d{2}$/.test(row.departure_time) ? row.departure_time : "06:30",
     tripType: toTripType(row.trip_type),
     transportMode: toTransportMode(row.transport_mode),

@@ -19,13 +19,14 @@ import {
   toggleCommunityReaction,
 } from "@/services/supabaseRoutes";
 import {
-  COMMUNITY_CATEGORIES,
   type CommunityCategory,
   type CommunityRoute,
   type CommunitySortOption,
+  type CommunityStopWeatherPreview,
+  COMMUNITY_CATEGORIES,
 } from "@/types/community";
 import type { TransportMode, Trip, TripStop, TripType } from "@/types/trip";
-import { formatDistance, formatDuration } from "@/utils/tripGeometry";
+import { formatDistance, formatDuration, getStopsStayMinutes } from "@/utils/tripGeometry";
 import { getWeatherIcon } from "@/utils/weatherStatus";
 
 const TRIPS_STORAGE_KEY = "weather-app-trips";
@@ -154,6 +155,149 @@ function formatRelativeTimeVi(isoDate: string): string {
 function formatTagLabel(tag: string): string {
   const trimmed = tag.trim();
   return trimmed.startsWith("#") ? trimmed : `#${trimmed}`;
+}
+
+function normalizeStopName(name: string): string {
+  return name.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function formatShortDateVi(isoDate: string): string {
+  const ms = Date.parse(isoDate);
+  if (!Number.isFinite(ms)) return "";
+  return new Date(ms).toLocaleDateString("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+  });
+}
+
+function resolveStopWeatherPreview(
+  stops: TripStop[],
+  weatherPreview: CommunityStopWeatherPreview[]
+): {
+  byStopIndex: Array<CommunityStopWeatherPreview | undefined>;
+  unmatched: CommunityStopWeatherPreview[];
+} {
+  const byStopIndex: Array<CommunityStopWeatherPreview | undefined> = new Array(stops.length);
+  const used = new Set<number>();
+
+  // 1. Exact normalized match at same index (preserves duplicate stop names accurately)
+  stops.forEach((stop, idx) => {
+    const candidate = weatherPreview[idx];
+    if (candidate && normalizeStopName(candidate.name) === normalizeStopName(stop.name)) {
+      byStopIndex[idx] = candidate;
+      used.add(idx);
+    }
+  });
+
+  // 2. Match remaining stops by normalized name to first unconsumed snapshot entry
+  stops.forEach((stop, idx) => {
+    if (byStopIndex[idx]) return;
+    const key = normalizeStopName(stop.name);
+    const matchIdx = weatherPreview.findIndex(
+      (item, wIdx) => !used.has(wIdx) && normalizeStopName(item.name) === key
+    );
+    if (matchIdx !== -1) {
+      byStopIndex[idx] = weatherPreview[matchIdx];
+      used.add(matchIdx);
+    }
+  });
+
+  // 3. Positional fallback only when counts match exactly (handles minor renaming)
+  if (weatherPreview.length === stops.length) {
+    stops.forEach((_, idx) => {
+      if (!byStopIndex[idx] && !used.has(idx)) {
+        byStopIndex[idx] = weatherPreview[idx];
+        used.add(idx);
+      }
+    });
+  }
+
+  const unmatched = weatherPreview.filter((_, wIdx) => !used.has(wIdx));
+  return { byStopIndex, unmatched };
+}
+
+function RouteMiniMap({ stops }: { stops: TripStop[] }) {
+  const validStops = stops.filter(
+    (s) => Number.isFinite(s.lat) && Number.isFinite(s.lon)
+  );
+  if (validStops.length < 2) return null;
+
+  const width = 280;
+  const height = 54;
+  const padX = 16;
+  const padY = 12;
+
+  const avgLat = validStops.reduce((sum, s) => sum + s.lat, 0) / validStops.length;
+  const cosLat = Math.max(0.2, Math.cos((avgLat * Math.PI) / 180));
+
+  const projected = validStops.map((s) => ({
+    x: s.lon * cosLat,
+    y: -s.lat,
+  }));
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const p of projected) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+
+  const spanX = Math.max(maxX - minX, 0.0001);
+  const spanY = Math.max(maxY - minY, 0.0001);
+  const drawW = width - padX * 2;
+  const drawH = height - padY * 2;
+  const scale = Math.min(drawW / spanX, drawH / spanY);
+  const offsetX = padX + (drawW - (maxX - minX) * scale) / 2;
+  const offsetY = padY + (drawH - (maxY - minY) * scale) / 2;
+
+  const points = projected.map((p) => ({
+    x: Math.round((offsetX + (p.x - minX) * scale) * 10) / 10,
+    y: Math.round((offsetY + (p.y - minY) * scale) * 10) / 10,
+  }));
+
+  const polylinePoints = points.map((p) => `${p.x},${p.y}`).join(" ");
+
+  return (
+    <div className="route-minimap" aria-hidden="true">
+      <svg viewBox={`0 0 ${width} ${height}`} className="route-minimap-svg" preserveAspectRatio="xMidYMid meet">
+        <polyline
+          points={polylinePoints}
+          fill="none"
+          stroke="rgba(56, 189, 248, 0.24)"
+          strokeWidth="6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <polyline
+          points={polylinePoints}
+          fill="none"
+          stroke="#38bdf8"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {points.map((pt, idx) => {
+          const isStart = idx === 0;
+          const isEnd = idx === points.length - 1;
+          return (
+            <circle
+              key={idx}
+              cx={pt.x}
+              cy={pt.y}
+              r={isStart || isEnd ? 4.2 : 2.8}
+              fill={isStart ? "#38bdf8" : isEnd ? "#4ade80" : "#e2e8f0"}
+              stroke="#0b1038"
+              strokeWidth="1.5"
+            />
+          );
+        })}
+      </svg>
+    </div>
+  );
 }
 
 export function CommunityFeed() {
@@ -654,20 +798,31 @@ export function CommunityFeed() {
             </div>
           ) : (
             displayedRoutes.map((route) => {
-              const stripStops =
-                route.weatherPreview.length > 0
-                  ? route.weatherPreview.slice(0, 3).map((item) => ({
-                      name: item.name,
-                      tempLabel: Number.isFinite(item.temperature)
-                        ? `${Math.round(item.temperature)}°`
-                        : "",
-                      icon: getWeatherIcon(item.weatherCode),
-                    }))
-                  : route.stops.slice(0, 3).map((stop) => ({
-                      name: stop.name,
-                      tempLabel: "",
-                      icon: getWeatherIcon(1),
-                    }));
+              const hasWeatherSnapshot =
+                route.includeWeatherSnapshot && route.weatherPreview.length > 0;
+              const snapshotDate = formatShortDateVi(route.createdAt);
+              const stayMinutes = getStopsStayMinutes(route.stops);
+              const travelMinutes = Math.max(0, Math.round(route.durationMinutes));
+              const totalTripMinutes = travelMinutes + stayMinutes;
+              const stripSource = hasWeatherSnapshot
+                ? route.weatherPreview.slice(0, 3).map((item) => ({
+                    name: item.name,
+                    tempLabel: Number.isFinite(item.temperature)
+                      ? `${Math.round(item.temperature)}°`
+                      : "",
+                    icon: getWeatherIcon(item.weatherCode),
+                  }))
+                : route.stops.slice(0, 3).map((stop) => ({
+                    name: stop.name,
+                    tempLabel: "",
+                    icon: null as string | null,
+                  }));
+              const extraStopsCount = Math.max(
+                0,
+                (hasWeatherSnapshot
+                  ? Math.max(route.stops.length, route.weatherPreview.length)
+                  : route.stops.length) - 3
+              );
 
               const authorSub = [formatRelativeTimeVi(route.createdAt), route.authorCity.trim()]
                 .filter(Boolean)
@@ -695,28 +850,58 @@ export function CommunityFeed() {
                     </span>
                   </div>
 
-                  <div className="route-weather-strip" aria-label="Tóm tắt thời tiết dọc lộ trình">
-                    {stripStops.length === 0 ? (
+                  <RouteMiniMap stops={route.stops} />
+
+                  <div
+                    className="route-weather-strip"
+                    aria-label={
+                      hasWeatherSnapshot
+                        ? "Ảnh chụp thời tiết dọc lộ trình lúc đăng"
+                        : "Danh sách điểm dừng dọc lộ trình"
+                    }
+                  >
+                    <div className="route-weather-strip-head">
+                      <span
+                        className={`route-snapshot-label${hasWeatherSnapshot ? " is-snapshot" : " is-none"}`}
+                        title={
+                          hasWeatherSnapshot
+                            ? "Ảnh chụp thời tiết tại thời điểm đăng, có thể khác thời tiết hiện tại"
+                            : "Tác giả không đính kèm ảnh chụp thời tiết lúc đăng"
+                        }
+                      >
+                        {hasWeatherSnapshot
+                          ? `Lúc đăng${snapshotDate ? ` · ${snapshotDate}` : ""}`
+                          : "Không kèm thời tiết lúc đăng"}
+                      </span>
+                      {extraStopsCount > 0 && (
+                        <span className="route-weather-more">+{extraStopsCount} điểm</span>
+                      )}
+                    </div>
+
+                    {stripSource.length === 0 ? (
                       <span className="route-weather-empty">Chưa có thông tin chặng</span>
                     ) : (
-                      stripStops.map((stop, index) => (
-                        <div
-                          key={`${route.id}-stop-${index}`}
-                          style={{ display: "contents" }}
-                        >
-                          {index > 0 && (
-                            <span className="route-weather-arrow" aria-hidden="true">
-                              →
-                            </span>
-                          )}
-                          <div className="route-weather-stop" title={`${stop.name} ${stop.tempLabel}`}>
-                            <img src={stop.icon} alt="" width={18} height={18} />
-                            <span className="route-weather-label">
-                              {stop.tempLabel ? `${stop.name} ${stop.tempLabel}` : stop.name}
-                            </span>
+                      <div className="route-weather-list">
+                        {stripSource.map((stop, index) => (
+                          <div
+                            key={`${route.id}-stop-${index}`}
+                            className="route-weather-stop"
+                            title={stop.tempLabel ? `${stop.name} · ${stop.tempLabel}` : stop.name}
+                          >
+                            {stop.icon ? (
+                              <img src={stop.icon} alt="" width={18} height={18} />
+                            ) : (
+                              <span className="route-stop-dot" aria-hidden="true">
+                                {index + 1}
+                              </span>
+                            )}
+                            <span className="route-weather-label">{stop.name}</span>
+                            {stop.tempLabel && (
+                              <span className="route-weather-temp">{stop.tempLabel}</span>
+                            )}
                           </div>
-                        </div>
-                      ))
+                        ))}
+                      </div>
                     )}
                   </div>
 
@@ -739,8 +924,16 @@ export function CommunityFeed() {
                       <span className="card-category-pill">{route.category}</span>
                     )}
                     <span className="card-meta-pill">
-                      {formatDistance(route.distanceKm)} · {formatDuration(route.durationMinutes)}
+                      {formatDistance(route.distanceKm)} ·{" "}
+                      {stayMinutes > 0
+                        ? `Tổng ${formatDuration(totalTripMinutes)}`
+                        : `Đi ${formatDuration(travelMinutes)}`}
                     </span>
+                    {stayMinutes > 0 && (
+                      <span className="card-meta-pill">
+                        Đi {formatDuration(travelMinutes)} · Dừng {formatDuration(stayMinutes)}
+                      </span>
+                    )}
                     <span className="card-meta-pill">
                       {route.stops.length} điểm · {route.departureTime || "06:30"}
                     </span>
@@ -885,7 +1078,18 @@ export function CommunityFeed() {
         />
       )}
 
-      {previewRoute && (
+      {previewRoute && (() => {
+        const hasSnapshot =
+          previewRoute.includeWeatherSnapshot && previewRoute.weatherPreview.length > 0;
+        const snapshotDate = formatShortDateVi(previewRoute.createdAt);
+        const stayMinutes = getStopsStayMinutes(previewRoute.stops);
+        const travelMinutes = Math.max(0, Math.round(previewRoute.durationMinutes));
+        const totalTripMinutes = travelMinutes + stayMinutes;
+        const { byStopIndex, unmatched } = hasSnapshot
+          ? resolveStopWeatherPreview(previewRoute.stops, previewRoute.weatherPreview)
+          : { byStopIndex: [] as Array<CommunityStopWeatherPreview | undefined>, unmatched: [] as CommunityStopWeatherPreview[] };
+
+        return (
         <div
           className="community-preview-scrim"
           onClick={(e) => {
@@ -927,15 +1131,32 @@ export function CommunityFeed() {
                 {Math.round(previewRoute.weatherFitScore)}% Hợp thời tiết
               </span>
               <span className="card-meta-pill">
-                {formatDistance(previewRoute.distanceKm)} ·{" "}
-                {formatDuration(previewRoute.durationMinutes)}
+                {formatDistance(previewRoute.distanceKm)}
               </span>
+              <span className="card-meta-pill">
+                {stayMinutes > 0
+                  ? `Tổng ${formatDuration(totalTripMinutes)}`
+                  : `Di chuyển ${formatDuration(travelMinutes)}`}
+              </span>
+              {stayMinutes > 0 && (
+                <span className="card-meta-pill">
+                  Đi {formatDuration(travelMinutes)} · Dừng {formatDuration(stayMinutes)}
+                </span>
+              )}
               <span className="card-meta-pill">{previewRoute.stops.length} điểm dừng</span>
             </div>
 
+            <RouteMiniMap stops={previewRoute.stops} />
+
+            <p className="community-preview-snapshot-note">
+              {hasSnapshot
+                ? `Ảnh chụp thời tiết lúc đăng${snapshotDate ? ` (${snapshotDate})` : ""} — có thể khác thời tiết hiện tại.`
+                : "Tác giả không đính kèm ảnh chụp thời tiết lúc đăng."}
+            </p>
+
             <div className="community-preview-stops">
               {previewRoute.stops.map((stop, idx) => {
-                const weather = previewRoute.weatherPreview.find((w) => w.name === stop.name);
+                const weather = byStopIndex[idx];
                 return (
                   <div key={`${stop.id}-${idx}`} className="community-preview-stop">
                     <span className="community-preview-num">{idx + 1}</span>
@@ -946,7 +1167,10 @@ export function CommunityFeed() {
                       )}
                     </div>
                     {weather && (
-                      <span className="community-preview-stop-weather">
+                      <span
+                        className="community-preview-stop-weather"
+                        title="Nhiệt độ tại thời điểm đăng bài"
+                      >
                         <img
                           src={getWeatherIcon(weather.weatherCode)}
                           alt=""
@@ -959,6 +1183,27 @@ export function CommunityFeed() {
                   </div>
                 );
               })}
+
+              {unmatched.length > 0 && (
+                <div className="community-preview-unmatched">
+                  <span className="community-preview-unmatched-label">
+                    Ảnh chụp thời tiết bổ sung lúc đăng:
+                  </span>
+                  <div className="community-preview-unmatched-list">
+                    {unmatched.map((item, idx) => (
+                      <span key={`${item.name}-${idx}`} className="community-preview-stop-weather">
+                        <img
+                          src={getWeatherIcon(item.weatherCode)}
+                          alt=""
+                          width={15}
+                          height={15}
+                        />
+                        {item.name} {Math.round(item.temperature)}°C
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="community-preview-footer">
@@ -983,7 +1228,8 @@ export function CommunityFeed() {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
     </>
   );
 }

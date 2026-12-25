@@ -122,6 +122,17 @@ export interface TripSchedule {
   totalDurationMinutes: number;
 }
 
+// Stop 0 is the departure point (stay selector is hidden in the UI),
+// while all subsequent stops (including the final stop) carry stayMinutes.
+export function getStopsStayMinutes(stops: TripStop[]): number {
+  let total = 0;
+  for (let i = 1; i < stops.length; i++) {
+    const stop = stops[i];
+    if (stop) total += Math.max(0, stop.stayMinutes);
+  }
+  return total;
+}
+
 export function computeTripSchedule(
   stops: TripStop[],
   departureTime: string,
