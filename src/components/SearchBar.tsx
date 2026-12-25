@@ -156,8 +156,14 @@ export function SearchBar({
         )}
       </div>
 
-      <button id="btn-search" type="submit" disabled={isLoading}>
-        {isLoading ? "..." : "Tìm kiếm"}
+      <button id="btn-search" type="submit" disabled={isLoading} aria-label="Tìm kiếm">
+        <span className="btn-search-text">{isLoading ? "..." : "Tìm kiếm"}</span>
+        <img
+          src={isLoading ? "/images/icon-loading.svg" : "/images/icon-search.svg"}
+          alt=""
+          className="btn-search-icon"
+          aria-hidden="true"
+        />
       </button>
     </form>
   );

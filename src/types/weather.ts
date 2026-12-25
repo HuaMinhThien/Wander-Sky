@@ -19,6 +19,8 @@ export interface WeatherUnits {
   apparent_temperature?: string;
   precipitation?: string;
   wind_speed_10m?: string;
+  wind_direction_10m?: string;
+  wind_direction_10m_dominant?: string;
   weather_code: string;
   temperature_2m_max?: string;
   temperature_2m_min?: string;
@@ -32,6 +34,7 @@ export interface CurrentWeather {
   apparent_temperature: number;
   precipitation: number;
   wind_speed_10m: number;
+  wind_direction_10m?: number;
   weather_code: number;
 }
 
@@ -51,6 +54,9 @@ export interface DailyWeather {
   apparent_temperature_max?: number[];
   precipitation_sum?: number[];
   wind_speed_10m_max?: number[];
+  wind_direction_10m_dominant?: number[];
+  sunrise?: string[];
+  sunset?: string[];
 }
 
 export interface WeatherResponse {

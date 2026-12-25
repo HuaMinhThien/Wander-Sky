@@ -419,16 +419,19 @@ export function TripPlanner() {
   const [savedTrips, setSavedTrips] = useState<Trip[]>([]);
   const [authUser, setAuthUser] = useState<AuthUserSummary | null>(null);
   const [isSavedMenuOpen, setIsSavedMenuOpen] = useState(false);
+  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
   const [isNewTripConfirmOpen, setIsNewTripConfirmOpen] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<"saved" | "published" | null>(null);
   const [shareStatus, setShareStatus] = useState<"idle" | "sharing" | "copied">("idle");
   const [storageError, setStorageError] = useState<string | null>(null);
+  const [templateNotice, setTemplateNotice] = useState<string | null>(null);
   const [roadRoute, setRoadRoute] = useState<{ key: string; data: RoadRouteResult } | null>(null);
   const [weatherCache, setWeatherCache] = useState<Record<string, WeatherResponse | null>>({});
   const [activeTab, setActiveTab] = useState<PlannerTab>("itinerary");
 
   const savedMenuRef = useRef<HTMLDivElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const fetchedWeatherKeysRef = useRef<Set<string>>(new Set());
 
@@ -459,11 +462,15 @@ export function TripPlanner() {
     const routeId = params.get("route");
 
     if (templateId) {
-      void fetchCommunityRouteAsTrip(templateId).then((loaded) => {
+      let adjustedMessage: string | null = null;
+      void fetchCommunityRouteAsTrip(templateId, (oldDate, newDate) => {
+        adjustedMessage = `Ngày khởi hành của mẫu (${oldDate}) đã qua, đã tự động cập nhật sang hôm nay (${newDate}) để hiển thị dự báo thời tiết.`;
+      }).then((loaded) => {
         if (!active) return;
         if (loaded) {
           setTrip(loaded);
           setStorageError(null);
+          setTemplateNotice(adjustedMessage);
         } else {
           setStorageError("Không tìm thấy mẫu lộ trình từ cộng đồng.");
         }
@@ -511,9 +518,22 @@ export function TripPlanner() {
       if (savedMenuRef.current && !savedMenuRef.current.contains(e.target as Node)) {
         setIsSavedMenuOpen(false);
       }
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setIsMoreMenuOpen(false);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsSavedMenuOpen(false);
+        setIsMoreMenuOpen(false);
+      }
     };
     document.addEventListener("click", handleOutside);
-    return () => document.removeEventListener("click", handleOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("click", handleOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
   }, []);
 
   const handleCommitSaveTrip = useCallback(
@@ -613,14 +633,17 @@ export function TripPlanner() {
 
   const handleCreateNew = () => {
     setIsSavedMenuOpen(false);
+    setIsMoreMenuOpen(false);
     if (trip.stops.length > 0) {
       setIsNewTripConfirmOpen(true);
       return;
     }
+    setTemplateNotice(null);
     setTrip(createEmptyTrip());
   };
 
   const handleConfirmCreateNew = () => {
+    setTemplateNotice(null);
     setTrip(createEmptyTrip());
     setIsNewTripConfirmOpen(false);
   };
@@ -755,15 +778,6 @@ export function TripPlanner() {
     [trip.stops, trip.departureTime, trip.transportMode, activeRoadRoute]
   );
 
-  const totalRouteMinutes = useMemo(
-    () =>
-      trip.stops.length >= 2
-        ? schedule.totalTravelMinutes +
-          trip.stops.slice(1).reduce((sum, s) => sum + Math.max(0, s.stayMinutes), 0)
-        : 0,
-    [trip.stops, schedule.totalTravelMinutes]
-  );
-
   const stopIds = useMemo(() => trip.stops.map((s) => s.id), [trip.stops]);
 
   const stopWeatherSlices = useMemo(
@@ -825,7 +839,10 @@ export function TripPlanner() {
                   type="date"
                   aria-label="Ngày xuất phát"
                   value={trip.date}
-                  onChange={(e) => setTrip((prev) => ({ ...prev, date: e.target.value }))}
+                  onChange={(e) => {
+                    setTemplateNotice(null);
+                    setTrip((prev) => ({ ...prev, date: e.target.value }));
+                  }}
                 />
               </label>
 
@@ -868,14 +885,19 @@ export function TripPlanner() {
             <div className="saved-trips-wrap" ref={savedMenuRef}>
               <button
                 type="button"
-                className="btn-secondary-glass"
+                className="btn-secondary-glass btn-saved-trips"
                 aria-expanded={isSavedMenuOpen}
-                onClick={() => setIsSavedMenuOpen((prev) => !prev)}
+                aria-label={`Chuyến đi đã lưu (${savedTrips.length})`}
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  setIsSavedMenuOpen((prev) => !prev);
+                }}
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />
                 </svg>
-                <span>Chuyến đi đã lưu ({savedTrips.length})</span>
+                <span className="btn-saved-label-full">Chuyến đi đã lưu ({savedTrips.length})</span>
+                <span className="btn-saved-label-short" aria-hidden="true">{savedTrips.length}</span>
               </button>
 
               {isSavedMenuOpen && (
@@ -892,6 +914,7 @@ export function TripPlanner() {
                           type="button"
                           className="saved-trip-select"
                           onClick={() => {
+                            setTemplateNotice(null);
                             setTrip(item);
                             setIsSavedMenuOpen(false);
                           }}
@@ -916,13 +939,17 @@ export function TripPlanner() {
               )}
             </div>
 
-            <button type="button" className="btn-secondary-glass" onClick={handleCreateNew}>
+            <button
+              type="button"
+              className="btn-secondary-glass planner-desktop-action"
+              onClick={handleCreateNew}
+            >
               + Tạo mới
             </button>
 
             <button
               type="button"
-              className="btn-secondary-glass"
+              className="btn-secondary-glass planner-desktop-action"
               disabled={!googleMapsUrl}
               title={
                 googleMapsUrl
@@ -944,7 +971,7 @@ export function TripPlanner() {
 
             <button
               type="button"
-              className="btn-secondary-glass btn-share-route"
+              className="btn-secondary-glass btn-share-route planner-desktop-action"
               onClick={() => void handleShareTrip()}
               disabled={shareStatus === "sharing"}
             >
@@ -964,9 +991,73 @@ export function TripPlanner() {
               </span>
             </button>
 
+            <div className="planner-more-wrap" ref={moreMenuRef}>
+              <button
+                type="button"
+                className="btn-secondary-glass planner-more-trigger"
+                aria-haspopup="menu"
+                aria-expanded={isMoreMenuOpen}
+                aria-label="Thao tác khác"
+                title="Thao tác khác"
+                onClick={() => {
+                  setIsSavedMenuOpen(false);
+                  setIsMoreMenuOpen((prev) => !prev);
+                }}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <circle cx="5" cy="12" r="1.9" />
+                  <circle cx="12" cy="12" r="1.9" />
+                  <circle cx="19" cy="12" r="1.9" />
+                </svg>
+              </button>
+
+              {isMoreMenuOpen && (
+                <div className="planner-more-menu" role="menu" aria-label="Thao tác phụ">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="planner-more-item"
+                    onClick={handleCreateNew}
+                  >
+                    + Tạo mới
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="planner-more-item"
+                    disabled={!googleMapsUrl}
+                    onClick={() => {
+                      setIsMoreMenuOpen(false);
+                      if (googleMapsUrl) {
+                        window.open(googleMapsUrl, "_blank", "noopener,noreferrer");
+                      }
+                    }}
+                  >
+                    Mở Google Maps
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="planner-more-item"
+                    disabled={shareStatus === "sharing"}
+                    onClick={() => {
+                      setIsMoreMenuOpen(false);
+                      void handleShareTrip();
+                    }}
+                  >
+                    {shareStatus === "copied"
+                      ? "Đã copy link ✓"
+                      : shareStatus === "sharing"
+                        ? "Đang tạo link..."
+                        : "Chia sẻ liên kết"}
+                  </button>
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
-              className="btn-primary-indigo"
+              className="btn-primary-indigo btn-save-cta"
               disabled={trip.stops.length < 2}
               title={
                 trip.stops.length < 2
@@ -995,6 +1086,20 @@ export function TripPlanner() {
             </button>
           </div>
         </section>
+
+        {templateNotice && (
+          <div className="planner-template-notice" role="status">
+            <span>{templateNotice}</span>
+            <button
+              type="button"
+              className="planner-notice-close"
+              onClick={() => setTemplateNotice(null)}
+              aria-label="Đóng thông báo"
+            >
+              ×
+            </button>
+          </div>
+        )}
 
         {storageError && (
           <p className="planner-storage-error" role="alert">
@@ -1146,10 +1251,15 @@ export function TripPlanner() {
                     </strong>
                   </div>
                   <div className="summary-stat">
-                    <span className="summary-label">Tổng thời gian</span>
+                    <span className="summary-label">Tổng thời lượng</span>
                     <strong className="summary-value">
-                      {trip.stops.length >= 2 ? formatDuration(totalRouteMinutes) : "0p"}
+                      {trip.stops.length >= 2 ? formatDuration(schedule.totalDurationMinutes) : "0p"}
                     </strong>
+                    {trip.stops.length >= 2 && schedule.totalStayMinutes > 0 && (
+                      <span className="summary-breakdown">
+                        Đi {formatDuration(schedule.totalTravelMinutes)} · Dừng {formatDuration(schedule.totalStayMinutes)}
+                      </span>
+                    )}
                   </div>
                   <div className="summary-stat">
                     <span className="summary-label">Điểm dừng</span>
