@@ -769,20 +769,20 @@
 }
 
 .map-canvas .leaflet-tile-pane {
-  filter: saturate(1.06) contrast(1.02) brightness(1.02);
+  filter: brightness(1.03) contrast(1.02) saturate(1.08);
 }
 
-.map-canvas .leaflet-control-attribution {
-  background: rgba(7, 10, 46, 0.82);
-  color: rgba(226, 232, 240, 0.9);
+.map-canvas.leaflet-container .leaflet-control-attribution {
+  background: rgba(255, 255, 255, 0.88);
+  color: #334155;
   border-top-left-radius: 8px;
   padding: 2px 8px;
   font-size: 11px;
   backdrop-filter: blur(8px);
 }
 
-.map-canvas .leaflet-control-attribution a {
-  color: #7dd3fc;
+.map-canvas.leaflet-container .leaflet-control-attribution a {
+  color: #1d4ed8;
 }
 
 .map-search-overlay {
