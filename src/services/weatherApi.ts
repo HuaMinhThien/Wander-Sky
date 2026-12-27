@@ -426,11 +426,19 @@ interface OsrmRouteResponse {
   }>;
 }
 
+export const ROUTE_PROFILE = "driving" as const;
+
 export interface RoadRouteResult {
   path: [number, number][];
   legs: LegSummary[];
+  profile: typeof ROUTE_PROFILE;
 }
 
+/**
+ * Fetches road geometry and leg distances from the single configured OSRM driving endpoint.
+ * Cache and in-flight keys are scoped to `ROUTE_PROFILE` so all transport modes intentionally
+ * share the same driving route until a mode-specific router backend is configured.
+ */
 export async function fetchRoadRoute(
   stops: TripStop[],
   signal?: AbortSignal
@@ -438,15 +446,16 @@ export async function fetchRoadRoute(
   if (stops.length < 2) return null;
 
   const coords = stops.map((s) => `${s.lon.toFixed(5)},${s.lat.toFixed(5)}`).join(";");
-  const cached = getCached(routeCache, coords);
+  const cacheKey = `${ROUTE_PROFILE}:${coords}`;
+  const cached = getCached(routeCache, cacheKey);
   if (cached) return cached;
 
   if (!signal) {
-    const pending = routeInFlight.get(coords);
+    const pending = routeInFlight.get(cacheKey);
     if (pending) return pending;
   }
 
-  const url = `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`;
+  const url = `https://router.project-osrm.org/route/v1/${ROUTE_PROFILE}/${coords}?overview=full&geometries=geojson`;
 
   const promise = (async (): Promise<RoadRouteResult | null> => {
     try {
@@ -476,18 +485,18 @@ export async function fetchRoadRoute(
         return { distanceKm, travelMinutes, durationSeconds };
       });
 
-      const result = { path, legs };
-      setCached(routeCache, coords, result, 10 * 60_000);
+      const result: RoadRouteResult = { path, legs, profile: ROUTE_PROFILE };
+      setCached(routeCache, cacheKey, result, 10 * 60_000);
       return result;
     } catch (error) {
       if (isAbortError(error)) return null;
       return null;
     } finally {
-      routeInFlight.delete(coords);
+      routeInFlight.delete(cacheKey);
     }
   })();
 
-  if (!signal) routeInFlight.set(coords, promise);
+  if (!signal) routeInFlight.set(cacheKey, promise);
   return promise;
 }
 
