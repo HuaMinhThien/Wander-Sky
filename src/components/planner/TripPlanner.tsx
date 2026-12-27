@@ -41,6 +41,7 @@ import {
   computeTripSchedule,
   formatDistance,
   formatDuration,
+  getRouteEstimateNotice,
   sliceStopWeather,
   type StopWeatherSlice,
 } from "@/utils/tripGeometry";
@@ -728,6 +729,8 @@ export function TripPlanner() {
   const stopsRef = useRef(trip.stops);
   stopsRef.current = trip.stops;
 
+  // Only the public OSRM driving endpoint is configured, so the route key intentionally
+  // excludes transport mode to reuse the shared driving geometry and avoid redundant requests.
   const routeKey = useMemo(
     () => trip.stops.map((s) => `${s.lat.toFixed(5)},${s.lon.toFixed(5)}`).join(";"),
     [trip.stops]
@@ -1220,7 +1223,7 @@ export function TripPlanner() {
                                     </span>
                                     <span className="route-leg-sep" aria-hidden="true">·</span>
                                     <span className="route-leg-duration">
-                                      {formatDuration(leg.travelMinutes)}
+                                      ~{formatDuration(leg.travelMinutes)}
                                     </span>
                                   </span>
                                 </div>
@@ -1253,11 +1256,11 @@ export function TripPlanner() {
                   <div className="summary-stat">
                     <span className="summary-label">Tổng thời lượng</span>
                     <strong className="summary-value">
-                      {trip.stops.length >= 2 ? formatDuration(schedule.totalDurationMinutes) : "0p"}
+                      {trip.stops.length >= 2 ? `~${formatDuration(schedule.totalDurationMinutes)}` : "0p"}
                     </strong>
                     {trip.stops.length >= 2 && schedule.totalStayMinutes > 0 && (
                       <span className="summary-breakdown">
-                        Đi {formatDuration(schedule.totalTravelMinutes)} · Dừng {formatDuration(schedule.totalStayMinutes)}
+                        Đi ~{formatDuration(schedule.totalTravelMinutes)} · Dừng {formatDuration(schedule.totalStayMinutes)}
                       </span>
                     )}
                   </div>
@@ -1266,6 +1269,12 @@ export function TripPlanner() {
                     <strong className="summary-value">{trip.stops.length} điểm</strong>
                   </div>
                 </div>
+
+                {trip.stops.length >= 2 && (
+                  <p className="route-estimate-note" role="note">
+                    {getRouteEstimateNotice(trip.transportMode, Boolean(activeRoadRoute))}
+                  </p>
+                )}
               </>
             )}
           </aside>

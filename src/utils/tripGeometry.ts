@@ -86,7 +86,7 @@ export interface LegSummary {
   durationSeconds?: number;
 }
 
-function estimateTravelMinutes(
+export function estimateTravelMinutes(
   distanceKm: number,
   mode: TransportMode,
   osrmDurationSeconds?: number
@@ -110,6 +110,17 @@ function estimateTravelMinutes(
 
   const fallbackSpeed = distanceKm <= 20 ? 30 : 55;
   return Math.max(1, Math.round((distanceKm / fallbackSpeed) * 60));
+}
+
+export function getRouteEstimateNotice(
+  mode: TransportMode,
+  hasRoadRoute: boolean
+): string {
+  const modeLabel = TRANSPORT_LABELS[mode].toLowerCase();
+  if (hasRoadRoute) {
+    return `Tuyến đường & quãng đường theo đường ô tô (OSRM); thời gian di chuyển và giờ dự báo thời tiết cho ${modeLabel} là ước tính.`;
+  }
+  return `Chưa tải được tuyến đường OSRM — quãng đường theo đường chim bay; thời gian di chuyển và giờ dự báo thời tiết cho ${modeLabel} là ước tính.`;
 }
 
 export interface TripSchedule {
