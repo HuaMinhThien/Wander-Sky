@@ -34,6 +34,7 @@ import {
   computeTripSchedule,
   formatDistance,
   formatDuration,
+  getRouteEstimateNotice,
   sliceStopWeather,
   type StopWeatherSlice,
 } from "@/utils/tripGeometry";
@@ -265,6 +266,15 @@ export function PublishRouteModal({
     };
   }, [isOpen, selectedTrip, weatherCache, modalWeatherCache]);
 
+  const activeRoadLegs =
+    selectedTrip && selectedTrip.id === initialTrip?.id ? roadLegs : undefined;
+
+  const hasRoadRoute = Boolean(
+    selectedTrip &&
+      selectedTrip.stops.length >= 2 &&
+      activeRoadLegs?.length === selectedTrip.stops.length - 1
+  );
+
   const schedule = useMemo(() => {
     if (!selectedTrip) {
       return {
@@ -281,9 +291,9 @@ export function PublishRouteModal({
       selectedTrip.stops,
       selectedTrip.departureTime,
       selectedTrip.transportMode,
-      selectedTrip.id === initialTrip?.id ? roadLegs : undefined
+      activeRoadLegs
     );
-  }, [selectedTrip, initialTrip?.id, roadLegs]);
+  }, [selectedTrip, activeRoadLegs]);
 
   const stopWeatherItems = useMemo(() => {
     if (!selectedTrip) return [];
@@ -777,8 +787,8 @@ export function PublishRouteModal({
                 <span>
                   {selectedTrip.stops.length >= 2
                     ? schedule.totalStayMinutes > 0
-                      ? `Di chuyển ${formatDuration(schedule.totalTravelMinutes)} · Dừng ${formatDuration(schedule.totalStayMinutes)} · Tổng ${formatDuration(schedule.totalDurationMinutes)}`
-                      : `Di chuyển ${formatDuration(schedule.totalTravelMinutes)}`
+                      ? `Di chuyển ~${formatDuration(schedule.totalTravelMinutes)} · Dừng ${formatDuration(schedule.totalStayMinutes)} · Tổng ~${formatDuration(schedule.totalDurationMinutes)}`
+                      : `Di chuyển ~${formatDuration(schedule.totalTravelMinutes)}`
                     : "0p"}
                 </span>
                 <span>·</span>
@@ -790,6 +800,12 @@ export function PublishRouteModal({
                 <span>·</span>
                 <strong>{timeRangeLabel}</strong>
               </div>
+
+              {selectedTrip.stops.length >= 2 && (
+                <p className="route-estimate-note" role="note">
+                  {getRouteEstimateNotice(selectedTrip.transportMode, hasRoadRoute)}
+                </p>
+              )}
 
               {stopWeatherItems.length > 0 && (
                 <div className="route-modal-weather-list">

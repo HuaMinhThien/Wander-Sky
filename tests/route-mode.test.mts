@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fetchRoadRoute, ROUTE_PROFILE } from "../src/services/weatherApi.ts";
 import {
@@ -168,24 +169,70 @@ test("route estimate disclosure explicitly states driving basis or fallback for 
   }
 });
 
-test("hourly weather slice tracks each mode's computed ETA consistently", () => {
+test("hourly weather slice tracks all four modes' computed ETAs consistently", () => {
   const date = "2026-12-27";
   const hourly = createHourlyForecast(date);
-  const drivingLegs = [{ distanceKm: 10, travelMinutes: 15, durationSeconds: 900 }];
+  const drivingLegs = [{ distanceKm: 25, travelMinutes: 20, durationSeconds: 1200 }];
 
-  const carSchedule = computeTripSchedule(STOPS, "08:00", "car", drivingLegs);
-  const walkSchedule = computeTripSchedule(STOPS, "08:00", "walk", drivingLegs);
+  const expectedByMode: Record<
+    TransportMode,
+    { travelMinutes: number; etaHour: number; temperature: number; hasAlert: boolean }
+  > = {
+    // 08:30 + 23m = 08:53 -> 08:00 bucket (28C, clear)
+    car: { travelMinutes: 23, etaHour: 8, temperature: 28, hasAlert: false },
+    // 08:30 + 36m = 09:06 -> 09:00 bucket (29C, clear)
+    motorbike: { travelMinutes: 36, etaHour: 9, temperature: 29, hasAlert: false },
+    // 08:30 + 100m = 10:10 -> 10:00 bucket (30C, rain alert)
+    bike: { travelMinutes: 100, etaHour: 10, temperature: 30, hasAlert: true },
+    // 08:30 + 300m = 13:30 -> 13:00 bucket (33C, rain alert)
+    walk: { travelMinutes: 300, etaHour: 13, temperature: 33, hasAlert: true },
+  };
 
-  // car arrives 08:21 -> 08:00 bucket (28C, clear)
-  const carWeather = sliceStopWeather(hourly, date, carSchedule.stopEtaMinutes[1]!, "outdoor");
-  // walk arrives 10:00 -> 10:00 bucket (30C, rain alert)
-  const walkWeather = sliceStopWeather(hourly, date, walkSchedule.stopEtaMinutes[1]!, "outdoor");
+  const departureMinutes = 8 * 60 + 30;
+  for (const mode of MODES) {
+    const schedule = computeTripSchedule(STOPS, "08:30", mode, drivingLegs);
+    const expected = expectedByMode[mode];
 
-  assert.equal(carWeather?.status, "ok");
-  assert.equal(carWeather.temperature, 28);
-  assert.equal(carWeather.alert, undefined);
+    assert.equal(schedule.totalTravelMinutes, expected.travelMinutes, `${mode} travelMinutes`);
+    assert.equal(
+      schedule.stopEtaMinutes[1],
+      departureMinutes + expected.travelMinutes,
+      `${mode} stopEtaMinutes[1]`
+    );
 
-  assert.equal(walkWeather?.status, "ok");
-  assert.equal(walkWeather.temperature, 30);
-  assert.ok(walkWeather.alert);
+    const weather = sliceStopWeather(hourly, date, schedule.stopEtaMinutes[1]!, "outdoor");
+    assert.equal(weather?.status, "ok", `${mode} weather status`);
+    assert.equal(weather.temperature, expected.temperature, `${mode} temperature`);
+    assert.equal(
+      Math.floor((schedule.stopEtaMinutes[1]! % 1440) / 60),
+      expected.etaHour,
+      `${mode} hour bucket`
+    );
+    assert.equal(Boolean(weather.alert), expected.hasAlert, `${mode} weather alert`);
+  }
+});
+
+test("planner display surfaces reuse getRouteEstimateNotice and estimate prefixes", () => {
+  const surfaces = [
+    {
+      file: new URL("../src/components/planner/TripPlanner.tsx", import.meta.url),
+      prefixPattern: /~\{formatDuration\(/,
+    },
+    {
+      file: new URL("../src/components/planner/PublishRouteModal.tsx", import.meta.url),
+      prefixPattern: /~\$\{formatDuration\(/,
+    },
+    {
+      file: new URL("../src/components/planner/RouteRecommendations.tsx", import.meta.url),
+      prefixPattern: /~\{item\.estimatedArrivalTime\}/,
+    },
+  ];
+
+  for (const surface of surfaces) {
+    const source = readFileSync(surface.file, "utf8");
+    assert.match(source, /import[\s\S]*\bgetRouteEstimateNotice\b[\s\S]*from\s+"@\/utils\/tripGeometry"/);
+    assert.match(source, /className="route-estimate-note"\s+role="note"/);
+    assert.match(source, /getRouteEstimateNotice\(/);
+    assert.match(source, surface.prefixPattern);
+  }
 });
