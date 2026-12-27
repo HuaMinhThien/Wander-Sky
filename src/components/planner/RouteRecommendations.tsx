@@ -12,6 +12,7 @@ import type { WeatherResponse } from "@/types/weather";
 import {
   formatClock,
   formatDistance,
+  getRouteEstimateNotice,
   haversineKm,
   minDistanceToRouteKm,
   sliceStopWeather,
@@ -142,6 +143,7 @@ export function RouteRecommendations({
   stops,
   routePath,
   tripDate,
+  transportMode,
   schedule,
   weatherCache,
   onAddStop,
@@ -339,7 +341,13 @@ export function RouteRecommendations({
         <p className="rec-empty">
           Thêm ít nhất 2 điểm dừng để nhận gợi ý dọc tuyến đường
         </p>
-      ) : isLoading && recommendations.length === 0 ? (
+      ) : (
+        <p className="route-estimate-note" role="note">
+          {getRouteEstimateNotice(transportMode, Boolean(routePath && routePath.length >= 2))}
+        </p>
+      )}
+
+      {stops.length < 2 ? null : isLoading && recommendations.length === 0 ? (
         <div className="rec-loading" role="status" aria-live="polite">
           <div className="rec-loading-head">
             <span className="rec-spinner" aria-hidden="true" />
