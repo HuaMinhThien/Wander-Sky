@@ -12,27 +12,94 @@ const MAP_SEARCH_TAGS: Array<{ id: PlaceSearchCategory; label: string }> = [
   { id: "hotel", label: "Khách sạn" },
   { id: "attraction", label: "Vui chơi" },
 ];
-import type { PlaceSearchResult, TripStop } from "@/types/trip";
+import type { PlaceSearchResult, RecommendedPlace, TripStop } from "@/types/trip";
+import { formatDistance } from "@/utils/tripGeometry";
 
 interface TripMapProps {
   stops: TripStop[];
   routePath?: [number, number][] | null;
-  onAddStop: (place: PlaceSearchResult) => void;
+  recommendations?: RecommendedPlace[];
+  highlightedPlaceId?: string | null;
+  onHoverPlace?: (id: string | null) => void;
+  onAddStop: (place: PlaceSearchResult, insertAfterIndex?: number) => void;
   searchInputRef: RefObject<HTMLInputElement | null>;
   isVisible?: boolean;
 }
 
 const DEFAULT_CENTER: [number, number] = [10.7769, 106.7009];
 
-export function TripMap({ stops, routePath, onAddStop, searchInputRef, isVisible }: TripMapProps) {
+const REC_CATEGORY_LABELS: Record<string, string> = {
+  restaurant: "Nhà hàng",
+  cafe: "Cà phê",
+  fast_food: "Đồ ăn nhanh",
+  hotel: "Khách sạn",
+  resort: "Nghỉ dưỡng",
+  guest_house: "Nhà nghỉ",
+  hostel: "Hostel",
+  museum: "Bảo tàng",
+  park: "Công viên",
+  water_park: "Công viên nước",
+  theme_park: "Khu vui chơi",
+  zoo: "Vườn thú",
+  viewpoint: "Điểm ngắm cảnh",
+  attraction: "Điểm tham quan",
+  mall: "Trung tâm TM",
+  cinema: "Rạp phim",
+};
+
+type RecMarkerGroup = "food" | "cafe" | "hotel" | "play";
+
+function getRecMarkerGroup(category?: string): RecMarkerGroup {
+  if (category === "restaurant" || category === "fast_food") return "food";
+  if (category === "cafe") return "cafe";
+  if (
+    category === "hotel" ||
+    category === "resort" ||
+    category === "guest_house" ||
+    category === "hostel"
+  ) {
+    return "hotel";
+  }
+  return "play";
+}
+
+function getRecMarkerSvg(group: RecMarkerGroup): string {
+  if (group === "cafe") {
+    return `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/></svg>`;
+  }
+  if (group === "food") {
+    return `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>`;
+  }
+  if (group === "hotel") {
+    return `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/></svg>`;
+  }
+  return `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 14.9 8.6 22 9.3l-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.3l7.1-.7Z"/></svg>`;
+}
+
+export function TripMap({
+  stops,
+  routePath,
+  recommendations,
+  highlightedPlaceId,
+  onHoverPlace,
+  onAddStop,
+  searchInputRef,
+  isVisible,
+}: TripMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const searchOverlayRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
+  const recMarkersLayerRef = useRef<L.LayerGroup | null>(null);
+  const recMarkersByIdRef = useRef<Map<string, L.Marker>>(new Map());
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
   const onAddStopRef = useRef(onAddStop);
   onAddStopRef.current = onAddStop;
+  const onHoverPlaceRef = useRef(onHoverPlace);
+  onHoverPlaceRef.current = onHoverPlace;
+  const highlightedPlaceIdRef = useRef(highlightedPlaceId);
+  highlightedPlaceIdRef.current = highlightedPlaceId;
 
   const [query, setQuery] = useState("");
   const [searchCategory, setSearchCategory] = useState<PlaceSearchCategory>("all");
@@ -40,6 +107,7 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef, isVisible
   const [isSearching, setIsSearching] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isAddingPin, setIsAddingPin] = useState(false);
+  const [showRecommendations, setShowRecommendations] = useState(true);
 
   const isDropdownOpenRef = useRef(isDropdownOpen);
   isDropdownOpenRef.current = isDropdownOpen;
@@ -66,9 +134,11 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef, isVisible
     }).addTo(map);
 
     const routeGroup = L.layerGroup().addTo(map);
+    const recMarkersGroup = L.layerGroup().addTo(map);
     const markersGroup = L.layerGroup().addTo(map);
     mapInstanceRef.current = map;
     routeLayerRef.current = routeGroup;
+    recMarkersLayerRef.current = recMarkersGroup;
     markersLayerRef.current = markersGroup;
 
     const rafId = window.requestAnimationFrame(() => map.invalidateSize({ pan: false }));
@@ -110,6 +180,8 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef, isVisible
       map.remove();
       mapInstanceRef.current = null;
       routeLayerRef.current = null;
+      recMarkersLayerRef.current = null;
+      recMarkersByIdRef.current.clear();
       markersLayerRef.current = null;
     };
   }, []);
@@ -161,7 +233,7 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef, isVisible
       const tooltipEl = document.createElement("span");
       tooltipEl.textContent = `${index + 1}. ${stop.name}`;
 
-      L.marker([stop.lat, stop.lon], { icon })
+      L.marker([stop.lat, stop.lon], { icon, zIndexOffset: 1000 })
         .bindTooltip(tooltipEl, {
           direction: "top",
           offset: [0, -14],
@@ -208,6 +280,102 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef, isVisible
       }).addTo(group);
     }
   }, [stops, routePath]);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    const group = recMarkersLayerRef.current;
+    if (!map || !group) return;
+
+    group.clearLayers();
+    recMarkersByIdRef.current.clear();
+
+    if (!showRecommendations || !recommendations || recommendations.length === 0) {
+      return;
+    }
+
+    for (const item of recommendations) {
+      const markerGroup = getRecMarkerGroup(item.place.category);
+      const isHighlighted = highlightedPlaceIdRef.current === item.place.id;
+      const icon = L.divIcon({
+        className: "map-rec-marker-wrap",
+        html: `<div class="map-rec-marker is-${markerGroup}${isHighlighted ? " is-highlighted" : ""}">${getRecMarkerSvg(markerGroup)}</div>`,
+        iconSize: [30, 30],
+        iconAnchor: [15, 15],
+      });
+
+      const popupEl = document.createElement("div");
+      popupEl.className = "map-rec-popup";
+      L.DomEvent.disableClickPropagation(popupEl);
+
+      const titleEl = document.createElement("div");
+      titleEl.className = "map-rec-popup-title";
+      titleEl.textContent = item.place.name;
+      popupEl.appendChild(titleEl);
+
+      const metaParts: string[] = [];
+      const catLabel = item.place.category ? REC_CATEGORY_LABELS[item.place.category] : undefined;
+      if (catLabel) metaParts.push(catLabel);
+      metaParts.push(`Cách tuyến ${formatDistance(item.distanceFromRouteKm)}`);
+      metaParts.push(`~${item.estimatedArrivalTime}`);
+
+      const metaEl = document.createElement("div");
+      metaEl.className = "map-rec-popup-meta";
+      metaEl.textContent = metaParts.join(" · ");
+      popupEl.appendChild(metaEl);
+
+      const weatherEl = document.createElement("div");
+      weatherEl.className = `map-rec-popup-weather ${item.weatherCompatible ? "is-ok" : "is-warn"}`;
+      weatherEl.textContent = item.weatherNote;
+      popupEl.appendChild(weatherEl);
+
+      const addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "map-rec-popup-btn";
+      addBtn.textContent = "+ Thêm vào lộ trình";
+      addBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        onAddStopRef.current(item.place, item.insertAfterIndex);
+        map.closePopup();
+      });
+      popupEl.appendChild(addBtn);
+
+      const marker = L.marker([item.place.lat, item.place.lon], {
+        icon,
+        title: item.place.name,
+        zIndexOffset: isHighlighted ? 500 : 100,
+      });
+
+      marker.bindPopup(popupEl, {
+        className: "map-rec-popup-wrap",
+        closeButton: false,
+        offset: [0, -12],
+      });
+
+      marker.on("click", (e) => {
+        L.DomEvent.stopPropagation(e);
+      });
+      marker.on("mouseover", () => {
+        onHoverPlaceRef.current?.(item.place.id);
+      });
+      marker.on("mouseout", () => {
+        onHoverPlaceRef.current?.(null);
+      });
+
+      marker.addTo(group);
+      recMarkersByIdRef.current.set(item.place.id, marker);
+    }
+  }, [recommendations, showRecommendations]);
+
+  useEffect(() => {
+    for (const [id, marker] of recMarkersByIdRef.current.entries()) {
+      const isMatch = highlightedPlaceId === id;
+      const el = marker.getElement()?.querySelector(".map-rec-marker");
+      if (el) {
+        el.classList.toggle("is-highlighted", isMatch);
+      }
+      marker.setZIndexOffset(isMatch ? 500 : 100);
+    }
+  }, [highlightedPlaceId]);
 
   const getMapBias = () => {
     const center = mapInstanceRef.current?.getCenter();
@@ -491,6 +659,20 @@ export function TripMap({ stops, routePath, onAddStop, searchInputRef, isVisible
         >
           −
         </button>
+        {recommendations && recommendations.length > 0 && (
+          <button
+            type="button"
+            className={`map-ctrl-btn map-ctrl-rec-toggle${showRecommendations ? " is-active" : ""}`}
+            aria-pressed={showRecommendations}
+            aria-label={showRecommendations ? "Ẩn điểm gợi ý trên bản đồ" : "Hiện điểm gợi ý trên bản đồ"}
+            title={showRecommendations ? "Ẩn điểm gợi ý" : "Hiện điểm gợi ý"}
+            onClick={() => setShowRecommendations((prev) => !prev)}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 2 14.9 8.6 22 9.3l-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.3l7.1-.7Z" />
+            </svg>
+          </button>
+        )}
         {stops.length > 0 && (
           <button
             type="button"
