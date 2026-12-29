@@ -1529,6 +1529,9 @@ export function TripPlanner() {
           <TripMap
             stops={trip.stops}
             routePath={activeRoadRoute?.path}
+            recommendations={recommendations}
+            highlightedPlaceId={highlightedPlaceId}
+            onHoverPlace={setHighlightedPlaceId}
             onAddStop={handleAddStop}
             searchInputRef={searchInputRef}
             isVisible={activeTab === "map"}
