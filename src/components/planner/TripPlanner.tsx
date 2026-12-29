@@ -32,19 +32,35 @@ import {
   upsertCloudTrip,
   type AuthUserSummary,
 } from "@/services/supabaseRoutes";
-import { fetchRoadRoute, getWeather, type RoadRouteResult } from "@/services/weatherApi";
-import type { PlaceSearchResult, TransportMode, Trip, TripStop, TripType } from "@/types/trip";
+import {
+  fetchRoadRoute,
+  getWeather,
+  searchOnRoutePlaces,
+  type RoadRouteResult,
+} from "@/services/weatherApi";
+import type {
+  PlaceSearchResult,
+  RecommendedPlace,
+  TransportMode,
+  Trip,
+  TripStop,
+  TripType,
+} from "@/types/trip";
 import type { WeatherResponse } from "@/types/weather";
 import {
   TRANSPORT_LABELS,
   buildGoogleMapsDirectionsUrl,
   computeTripSchedule,
+  formatClock,
   formatDistance,
   formatDuration,
   getRouteEstimateNotice,
+  haversineKm,
+  minDistanceToRouteKm,
   sliceStopWeather,
   type StopWeatherSlice,
 } from "@/utils/tripGeometry";
+import type { RecCategoryFilter } from "./RouteRecommendations";
 import { getWeatherIcon } from "@/utils/weatherStatus";
 type PlannerTab = "itinerary" | "recommendations" | "map";
 
@@ -280,6 +296,71 @@ function coordKey(lat: number, lon: number): string {
   return `${lat.toFixed(4)},${lon.toFixed(4)}`;
 }
 
+function evaluateTimeSlot(
+  etaMinutes: number,
+  category?: string
+): { label: string; matched: boolean } {
+  const dayMins = ((Math.round(etaMinutes) % 1440) + 1440) % 1440;
+  const cat = category ?? "";
+
+  if (dayMins >= 6 * 60 && dayMins < 9 * 60 + 30) {
+    return {
+      label: "Bữa sáng & Cà phê",
+      matched: cat === "cafe" || cat === "restaurant" || cat === "fast_food",
+    };
+  }
+  if (dayMins >= 11 * 60 && dayMins <= 13 * 60 + 30) {
+    return {
+      label: "Bữa trưa (11:00–13:30)",
+      matched: cat === "restaurant" || cat === "fast_food" || cat === "mall",
+    };
+  }
+  if (dayMins > 13 * 60 + 30 && dayMins <= 17 * 60) {
+    return {
+      label: "Cà phê & Tham quan chiều",
+      matched:
+        cat === "cafe" ||
+        cat === "museum" ||
+        cat === "attraction" ||
+        cat === "park" ||
+        cat === "viewpoint" ||
+        cat === "cinema" ||
+        cat === "mall",
+    };
+  }
+  if (dayMins >= 17 * 60 + 30 && dayMins <= 20 * 60 + 30) {
+    return {
+      label: "Bữa tối (17:30–20:30)",
+      matched: cat === "restaurant" || cat === "fast_food" || cat === "mall" || cat === "cinema",
+    };
+  }
+  return { label: "Điểm dừng thuận đường", matched: false };
+}
+
+function matchesCategoryFilter(
+  category: string | undefined,
+  filter: RecCategoryFilter
+): boolean {
+  if (filter === "all") return true;
+  const cat = category ?? "";
+  if (filter === "restaurant") return cat === "restaurant" || cat === "fast_food";
+  if (filter === "cafe") return cat === "cafe";
+  if (filter === "hotel") {
+    return cat === "hotel" || cat === "resort" || cat === "guest_house" || cat === "hostel";
+  }
+  return (
+    cat === "attraction" ||
+    cat === "park" ||
+    cat === "museum" ||
+    cat === "viewpoint" ||
+    cat === "cinema" ||
+    cat === "theme_park" ||
+    cat === "water_park" ||
+    cat === "zoo" ||
+    cat === "mall"
+  );
+}
+
 interface SortableStopCardProps {
   stop: TripStop;
   index: number;
@@ -430,6 +511,11 @@ export function TripPlanner() {
   const [roadRoute, setRoadRoute] = useState<{ key: string; data: RoadRouteResult } | null>(null);
   const [weatherCache, setWeatherCache] = useState<Record<string, WeatherResponse | null>>({});
   const [activeTab, setActiveTab] = useState<PlannerTab>("itinerary");
+  const [recRadiusMeters, setRecRadiusMeters] = useState<number>(1000);
+  const [recCategoryFilter, setRecCategoryFilter] = useState<RecCategoryFilter>("all");
+  const [rawRecommendedPlaces, setRawRecommendedPlaces] = useState<PlaceSearchResult[]>([]);
+  const [isRecLoading, setIsRecLoading] = useState(false);
+  const [highlightedPlaceId, setHighlightedPlaceId] = useState<string | null>(null);
 
   const savedMenuRef = useRef<HTMLDivElement>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
@@ -769,6 +855,59 @@ export function TripPlanner() {
   }, [trip.stops]);
 
   const activeRoadRoute = roadRoute?.key === routeKey ? roadRoute.data : null;
+  const hasRoadRoute = Boolean(activeRoadRoute?.path && activeRoadRoute.path.length >= 2);
+
+  const recWaypoints = useMemo(() => {
+    if (trip.stops.length < 2) return [];
+    if (activeRoadRoute?.path && activeRoadRoute.path.length >= 2) {
+      return activeRoadRoute.path.map(([lat, lon]) => ({ lat, lon }));
+    }
+    return trip.stops.map((s) => ({ lat: s.lat, lon: s.lon }));
+  }, [trip.stops, activeRoadRoute]);
+
+  const recWaypointsRef = useRef(recWaypoints);
+  recWaypointsRef.current = recWaypoints;
+  const recRadiusRef = useRef(recRadiusMeters);
+  recRadiusRef.current = recRadiusMeters;
+
+  const recRouteSignature = useMemo(
+    () =>
+      `${recRadiusMeters}@${hasRoadRoute ? "road" : "air"}@${trip.stops
+        .map((s) => `${s.lat.toFixed(3)},${s.lon.toFixed(3)}`)
+        .join(";")}`,
+    [recRadiusMeters, hasRoadRoute, trip.stops]
+  );
+
+  useEffect(() => {
+    const activeWaypoints = recWaypointsRef.current;
+    if (trip.stops.length < 2 || activeWaypoints.length === 0) {
+      setRawRecommendedPlaces([]);
+      setIsRecLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setIsRecLoading(true);
+
+    const timer = window.setTimeout(() => {
+      searchOnRoutePlaces(recWaypointsRef.current, recRadiusRef.current, controller.signal)
+        .then((places) => {
+          if (!controller.signal.aborted) {
+            setRawRecommendedPlaces(places);
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setIsRecLoading(false);
+          }
+        });
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [recRouteSignature, trip.stops.length]);
 
   const schedule = useMemo(
     () =>
@@ -780,6 +919,110 @@ export function TripPlanner() {
       ),
     [trip.stops, trip.departureTime, trip.transportMode, activeRoadRoute]
   );
+
+  const recommendations = useMemo<RecommendedPlace[]>(() => {
+    if (trip.stops.length < 2 || rawRecommendedPlaces.length === 0) return [];
+
+    const maxKm = recRadiusMeters / 1000;
+    const routePath = activeRoadRoute?.path;
+    const ranked: RecommendedPlace[] = [];
+
+    for (const place of rawRecommendedPlaces) {
+      if (!matchesCategoryFilter(place.category, recCategoryFilter)) continue;
+
+      const isDuplicateStop = trip.stops.some(
+        (s) =>
+          s.id === place.id ||
+          s.id.startsWith(`${place.id}-`) ||
+          haversineKm(s.lat, s.lon, place.lat, place.lon) < 0.08
+      );
+      if (isDuplicateStop) continue;
+
+      const { distanceKm, insertAfterIndex } = minDistanceToRouteKm(
+        place.lat,
+        place.lon,
+        trip.stops,
+        routePath
+      );
+      if (distanceKm > maxKm) continue;
+
+      const baseEta = schedule.stopEtaMinutes[insertAfterIndex] ?? 0;
+      const stayOffset =
+        insertAfterIndex === 0 ? 0 : (trip.stops[insertAfterIndex]?.stayMinutes ?? 0);
+      const legHalfTravel = Math.round((schedule.legs[insertAfterIndex]?.travelMinutes ?? 0) / 2);
+      const etaMinutes = baseEta + stayOffset + legHalfTravel;
+      const estimatedArrivalTime = formatClock(etaMinutes);
+
+      const { label: timeSlotLabel, matched: timeMatched } = evaluateTimeSlot(
+        etaMinutes,
+        place.category
+      );
+
+      const segStop = trip.stops[insertAfterIndex] ?? trip.stops[0]!;
+      const nextStop = trip.stops[insertAfterIndex + 1];
+      const weather =
+        weatherCache[coordKey(segStop.lat, segStop.lon)] ??
+        (nextStop ? weatherCache[coordKey(nextStop.lat, nextStop.lon)] : null);
+
+      const outdoorCheck = sliceStopWeather(weather?.hourly, trip.date, etaMinutes, "outdoor");
+      const hasBadWeather = Boolean(outdoorCheck?.alert);
+
+      let weatherCompatible = true;
+      let weatherNote = place.spaceType === "indoor" ? "Trong nhà" : "Ngoài trời";
+
+      if (hasBadWeather) {
+        if (place.spaceType === "indoor") {
+          weatherCompatible = true;
+          weatherNote = "Phù hợp (Trong nhà)";
+        } else {
+          weatherCompatible = false;
+          weatherNote = "Cảnh báo mưa/nắng — ưu tiên trong nhà";
+        }
+      } else if (outdoorCheck?.status === "ok") {
+        weatherCompatible = true;
+        weatherNote =
+          place.spaceType === "indoor" ? "Phù hợp (Trong nhà)" : "Trời đẹp để ghé";
+      }
+
+      const proximityScore = Math.max(0, 40 * (1 - distanceKm / maxKm));
+      const timeScore = timeMatched ? 30 : 0;
+      const weatherScore = weatherCompatible
+        ? hasBadWeather && place.spaceType === "indoor"
+          ? 30
+          : 20
+        : -25;
+      const score = Math.round(proximityScore + timeScore + weatherScore);
+
+      ranked.push({
+        place,
+        distanceFromRouteKm: distanceKm,
+        insertAfterIndex,
+        estimatedArrivalTime,
+        timeSlotLabel,
+        weatherCompatible,
+        weatherNote,
+        score,
+      });
+    }
+
+    ranked.sort((a, b) => b.score - a.score);
+    return ranked.slice(0, 8);
+  }, [
+    rawRecommendedPlaces,
+    trip.stops,
+    trip.date,
+    activeRoadRoute,
+    recRadiusMeters,
+    recCategoryFilter,
+    schedule,
+    weatherCache,
+  ]);
+
+  useEffect(() => {
+    if (highlightedPlaceId && !recommendations.some((r) => r.place.id === highlightedPlaceId)) {
+      setHighlightedPlaceId(null);
+    }
+  }, [highlightedPlaceId, recommendations]);
 
   const stopIds = useMemo(() => trip.stops.map((s) => s.id), [trip.stops]);
 
@@ -1165,13 +1408,17 @@ export function TripPlanner() {
 
             {activeTab === "recommendations" ? (
               <RouteRecommendations
-                stops={trip.stops}
-                routePath={activeRoadRoute?.path}
-                tripDate={trip.date}
-                departureTime={trip.departureTime}
+                recommendations={recommendations}
+                stopsCount={trip.stops.length}
+                hasRoadRoute={hasRoadRoute}
                 transportMode={trip.transportMode}
-                schedule={schedule}
-                weatherCache={weatherCache}
+                radiusMeters={recRadiusMeters}
+                categoryFilter={recCategoryFilter}
+                isLoading={isRecLoading}
+                highlightedPlaceId={highlightedPlaceId}
+                onChangeRadius={setRecRadiusMeters}
+                onChangeCategory={setRecCategoryFilter}
+                onHoverPlace={setHighlightedPlaceId}
                 onAddStop={handleAddStop}
               />
             ) : (
