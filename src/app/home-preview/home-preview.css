@@ -40,13 +40,24 @@ main.home-preview {
   position: relative;
 }
 
-/* Alternating scroll-drawn route connectors between sections */
+/* Screen-reader-only helper scoped to home-preview */
+.hp-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Alternating scroll-drawn route connectors with varied geometries & colored waypoint stops */
 .hp-route-leg {
   position: relative;
-  height: 112px;
+  height: var(--hp-leg-h, 132px);
   margin: 0 auto;
-  display: flex;
-  align-items: flex-end;
   pointer-events: none;
   z-index: 1;
 }
@@ -59,9 +70,13 @@ main.home-preview {
   overflow: visible;
 }
 
+.hp-leg-svg-mobile {
+  display: none;
+}
+
 .hp-leg-track {
   fill: none;
-  stroke: rgba(180, 200, 255, 0.14);
+  stroke: rgba(180, 200, 255, 0.16);
   stroke-width: 1.75;
   stroke-dasharray: 5 7;
   vector-effect: non-scaling-stroke;
@@ -69,84 +84,151 @@ main.home-preview {
 
 .hp-leg-active {
   fill: none;
-  stroke-width: 2.6;
+  stroke-width: 2.8;
   stroke-linecap: round;
+  stroke-linejoin: round;
   stroke-dasharray: 100 100;
   stroke-dashoffset: calc((1 - var(--hp-leg-p, 0)) * 100);
-}
-
-.hp-leg-node {
-  fill: #05081d;
-  stroke: rgba(180, 200, 255, 0.35);
-  stroke-width: 2;
-  transition: fill 0.25s ease, stroke 0.25s ease, filter 0.25s ease;
   vector-effect: non-scaling-stroke;
 }
 
-.hp-route-leg.is-reached .hp-leg-node {
-  fill: #83e3e2;
-  stroke: #ffffff;
-  filter: drop-shadow(0 0 8px rgba(131, 227, 226, 0.85));
+/* True-circle HTML waypoint dot pinned to the exact SVG path endpoint */
+.hp-waypoint-anchor {
+  position: absolute;
+  left: var(--hp-end-x, 50%);
+  top: var(--hp-end-y, 75%);
+  width: 0;
+  height: 0;
+  z-index: 3;
+}
+
+.hp-waypoint-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--hp-leg-color, #83e3e2);
+  transform: translate(-50%, -50%) scale(0.8);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hp-route-leg.is-reached .hp-waypoint-ring {
+  animation: hpWaypointPulse 0.68s var(--hp-ease) 1 forwards;
+}
+
+@keyframes hpWaypointPulse {
+  0% {
+    opacity: 0.85;
+    transform: translate(-50%, -50%) scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.25);
+  }
+}
+
+.hp-waypoint-dot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--hp-bg);
+  border: 2px dashed rgba(180, 200, 255, 0.36);
+  color: var(--hp-leg-check, #051c30);
+  transform: translate(-50%, -50%) scale(0.68);
+  box-shadow: 0 0 0 0 transparent;
+  transition:
+    transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 0.24s ease,
+    border-color 0.24s ease,
+    box-shadow 0.32s ease;
+}
+
+.hp-route-leg.is-reached .hp-waypoint-dot {
+  background: var(--hp-leg-color, #83e3e2);
+  border-style: solid;
+  border-color: rgba(255, 255, 255, 0.92);
+  transform: translate(-50%, -50%) scale(1);
+  box-shadow:
+    0 0 0 4px var(--hp-leg-halo, rgba(131, 227, 226, 0.24)),
+    0 0 18px var(--hp-leg-glow, rgba(131, 227, 226, 0.62));
+}
+
+.hp-waypoint-check {
+  width: 12px;
+  height: 12px;
+  display: block;
+  opacity: 0;
+  transform: scale(0.35);
+  transition:
+    opacity 0.2s ease 0.06s,
+    transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) 0.06s;
+}
+
+.hp-route-leg.is-reached .hp-waypoint-check {
+  opacity: 1;
+  transform: scale(1);
 }
 
 .hp-leg-marker {
-  position: relative;
+  position: absolute;
   z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px;
-  margin-bottom: -4px;
+  padding: 6px 13px;
   border-radius: 999px;
   background: rgba(10, 16, 44, 0.88);
   border: 1px solid rgba(180, 200, 255, 0.18);
   backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   color: var(--hp-soft);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  white-space: nowrap;
   transition:
     border-color 0.28s ease,
     color 0.28s ease,
-    box-shadow 0.28s ease,
-    transform 0.35s var(--hp-ease);
+    background-color 0.28s ease,
+    box-shadow 0.28s ease;
 }
 
 .hp-route-leg.is-reached .hp-leg-marker {
-  border-color: rgba(131, 227, 226, 0.55);
-  color: #e6f9f6;
-  box-shadow: 0 8px 24px rgba(131, 227, 226, 0.14);
+  border-color: var(--hp-leg-color, #83e3e2);
+  background: rgba(12, 20, 52, 0.94);
+  color: #f4f8ff;
+  box-shadow: 0 8px 24px var(--hp-leg-halo, rgba(131, 227, 226, 0.2));
 }
 
 .hp-marker-left {
-  margin-left: calc(11% - 14px);
+  left: calc(var(--hp-end-x, 11%) + 20px);
+  top: var(--hp-end-y, 79%);
+  transform: translateY(-50%);
 }
 
 .hp-marker-right {
-  margin-left: auto;
-  margin-right: calc(11% - 14px);
+  right: calc(100% - var(--hp-end-x, 89%) + 20px);
+  top: var(--hp-end-y, 82%);
+  transform: translateY(-50%);
 }
 
 .hp-marker-center {
-  margin: 0 auto -4px;
-}
-
-.hp-leg-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: rgba(180, 200, 255, 0.35);
-  transition: background-color 0.25s ease, box-shadow 0.25s ease;
-}
-
-.hp-route-leg.is-reached .hp-leg-dot {
-  background: var(--hp-mint);
-  box-shadow: 0 0 10px rgba(131, 227, 226, 0.9);
+  left: var(--hp-end-x, 50%);
+  top: calc(var(--hp-end-y, 63%) + 19px);
+  transform: translateX(-50%);
 }
 
 .hp-leg-code {
-  color: var(--hp-cyan);
+  color: var(--hp-leg-color, var(--hp-cyan));
   font-variant-numeric: tabular-nums;
 }
 
@@ -2415,32 +2497,67 @@ main.home-preview :is(a, button, input:not(.hp-place-input):not(.hp-time-input))
   }
 
   .hp-route-leg {
-    height: 62px;
+    height: var(--hp-leg-mh, 86px);
   }
 
-  .hp-leg-svg {
+  .hp-leg-svg-desktop {
     display: none;
   }
 
-  .hp-route-leg::before {
-    content: "";
-    position: absolute;
-    left: 20px;
-    top: 0;
-    bottom: 0;
-    width: 1.5px;
-    background: linear-gradient(180deg, rgba(125, 211, 252, 0.22), rgba(131, 227, 226, 0.5));
+  .hp-leg-svg-mobile {
+    display: block;
   }
 
-  .hp-leg-marker,
-  .hp-marker-left,
-  .hp-marker-right,
+  .hp-waypoint-anchor {
+    left: var(--hp-m-end-x, 50%);
+    top: var(--hp-m-end-y, 70%);
+  }
+
+  .hp-waypoint-dot {
+    width: 19px;
+    height: 19px;
+  }
+
+  .hp-waypoint-ring {
+    width: 19px;
+    height: 19px;
+  }
+
+  .hp-waypoint-check {
+    width: 10px;
+    height: 10px;
+  }
+
+  .hp-leg-marker {
+    padding: 5px 10px;
+    gap: 6px;
+    max-width: calc(100% - 48px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .hp-marker-left {
+    left: calc(var(--hp-m-end-x, 6.67%) + 16px);
+    top: var(--hp-m-end-y, 70%);
+    transform: translateY(-50%);
+  }
+
+  .hp-marker-right {
+    right: calc(100% - var(--hp-m-end-x, 93.33%) + 16px);
+    top: var(--hp-m-end-y, 70%);
+    transform: translateY(-50%);
+  }
+
   .hp-marker-center {
-    margin: 0 0 8px 6px;
+    left: var(--hp-m-end-x, 50%);
+    top: calc(var(--hp-m-end-y, 47%) + 16px);
+    transform: translateX(-50%);
   }
 
   .hp-leg-label {
     font-size: 10px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .hp-window-content {
@@ -2720,5 +2837,30 @@ main.home-preview :is(a, button, input:not(.hp-place-input):not(.hp-time-input))
 
   .hp-leg-active {
     stroke-dashoffset: 0 !important;
+  }
+
+  .hp-waypoint-ring {
+    display: none !important;
+    animation: none !important;
+  }
+
+  .hp-waypoint-dot {
+    background: var(--hp-leg-color, #83e3e2) !important;
+    border-style: solid !important;
+    border-color: rgba(255, 255, 255, 0.92) !important;
+    transform: translate(-50%, -50%) scale(1) !important;
+    box-shadow: 0 0 0 4px var(--hp-leg-halo, rgba(131, 227, 226, 0.24)) !important;
+  }
+
+  .hp-waypoint-check {
+    opacity: 1 !important;
+    transform: scale(1) !important;
+  }
+
+  .hp-leg-marker {
+    border-color: var(--hp-leg-color, #83e3e2) !important;
+    background: rgba(12, 20, 52, 0.94) !important;
+    color: #f4f8ff !important;
+    box-shadow: 0 8px 24px var(--hp-leg-halo, rgba(131, 227, 226, 0.2)) !important;
   }
 }

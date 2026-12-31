@@ -125,10 +125,37 @@ test("home-preview uses existing web assets, alternating route markers, and redu
   assert.ok(routeBlock.includes("/img-thumbnail/tab2.png"));
   assert.ok(routeBlock.includes("/img-thumbnail/tab3.png"));
 
-  // Alternating left/right route markers
-  assert.match(tsx, /markerSide="left"/);
-  assert.match(tsx, /markerSide="right"/);
-  assert.match(tsx, /markerSide="center"/);
+  // Alternating left/right/center route markers
+  assert.match(tsx, /markerSide:\s*"left"/);
+  assert.match(tsx, /markerSide:\s*"right"/);
+  assert.match(tsx, /markerSide:\s*"center"/);
+
+  // Distinct route leg variants, geometries, colors, and progress-gated waypoint dots
+  const specsBlock = tsx.match(/const ROUTE_LEG_SPECS[\s\S]*?\n\};/)?.[0] ?? "";
+  assert.ok(specsBlock.length > 0, "ROUTE_LEG_SPECS should be defined");
+  const variants = ["sweep-left", "step-right", "chamfer-left", "wave-right", "hook-center"];
+  for (const variant of variants) {
+    assert.ok(specsBlock.includes(`"${variant}"`), `missing route leg variant ${variant}`);
+    assert.ok(tsx.includes(`variant="${variant}"`), `missing RouteLegConnector usage for ${variant}`);
+  }
+  const pathMatches = Array.from(specsBlock.matchAll(/pathD:\s*(?:\r?\n\s*)?"([^"]+)"/g)).map(
+    (m) => m[1]
+  );
+  assert.equal(pathMatches.length, 10, "expected 5 desktop + 5 mobile route path strings");
+  assert.equal(new Set(pathMatches).size, 10, "every route leg path must be distinct");
+
+  const endColors = Array.from(specsBlock.matchAll(/endColor:\s*"([^"]+)"/g)).map((m) => m[1]);
+  assert.equal(endColors.length, 5, "expected 5 arrival stop colors");
+  assert.equal(new Set(endColors).size, 5, "each stop waypoint should have its own color");
+
+  // Non-color-only arrival cue (checkmark icon + screen-reader status) and late arrival trigger
+  assert.match(tsx, /className="hp-waypoint-check"/);
+  assert.match(tsx, /data-hp-leg-status=""/);
+  assert.match(tsx, /setLegReached\(leg,\s*p >= 0\.95\)/);
+  assert.match(css, /\.hp-leg-svg-mobile/);
+  assert.match(css, /\.hp-waypoint-dot/);
+  assert.match(css, /\.hp-route-leg\.is-reached \.hp-waypoint-check/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.hp-waypoint-dot/);
 
   // Location picker excludes boxy inner outline and styles :focus-within on shell
   assert.match(css, /\.hp-input-shell input\.hp-place-input:focus-visible/);
