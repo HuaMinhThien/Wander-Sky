@@ -6,7 +6,45 @@ import {
   formatPlaceSubtitle,
   rankAndDedupePlaces,
 } from "../src/components/home-preview/placeUtils.ts";
+import { getWaypointArrivalTransition } from "../src/components/home-preview/waypointArrival.ts";
 import type { PlaceSearchResult } from "../src/types/trip.ts";
+
+test("waypoint arrival announces once when a leg first becomes reached", () => {
+  const beforeArrival = getWaypointArrivalTransition(false, false, false);
+  assert.deepEqual(beforeArrival, {
+    changed: false,
+    shouldAnnounce: false,
+    hasAnnounced: false,
+  });
+
+  const arrival = getWaypointArrivalTransition(false, true, beforeArrival.hasAnnounced);
+  assert.deepEqual(arrival, {
+    changed: true,
+    shouldAnnounce: true,
+    hasAnnounced: true,
+  });
+
+  const unchangedReached = getWaypointArrivalTransition(true, true, arrival.hasAnnounced);
+  assert.deepEqual(unchangedReached, {
+    changed: false,
+    shouldAnnounce: false,
+    hasAnnounced: true,
+  });
+
+  const scrolledBack = getWaypointArrivalTransition(true, false, unchangedReached.hasAnnounced);
+  assert.deepEqual(scrolledBack, {
+    changed: true,
+    shouldAnnounce: false,
+    hasAnnounced: true,
+  });
+
+  const reachedAgain = getWaypointArrivalTransition(false, true, scrolledBack.hasAnnounced);
+  assert.deepEqual(reachedAgain, {
+    changed: true,
+    shouldAnnounce: false,
+    hasAnnounced: true,
+  });
+});
 
 test("rankAndDedupePlaces prioritizes city matches and collapses duplicate expressway noise", () => {
   const noisy: PlaceSearchResult[] = [
@@ -151,6 +189,10 @@ test("home-preview uses existing web assets, alternating route markers, and redu
   // Non-color-only arrival cue (checkmark icon + screen-reader status) and late arrival trigger
   assert.match(tsx, /className="hp-waypoint-check"/);
   assert.match(tsx, /data-hp-leg-status=""/);
+  assert.match(tsx, /data-hp-leg-status=""[\s\S]*?role="status"[\s\S]*?aria-live="polite"/);
+  assert.match(tsx, /data-hp-leg-label=""/);
+  assert.match(tsx, /getWaypointArrivalTransition\(/);
+  assert.match(tsx, /Đã đến điểm dừng: \$\{label\}/);
   assert.match(tsx, /setLegReached\(leg,\s*p >= 0\.95\)/);
   assert.match(css, /\.hp-leg-svg-mobile/);
   assert.match(css, /\.hp-waypoint-dot/);

@@ -18,6 +18,7 @@ import {
   rankAndDedupePlaces,
 } from "@/components/home-preview/placeUtils";
 import { searchLocations } from "@/services/weatherApi";
+import { getWaypointArrivalTransition } from "@/components/home-preview/waypointArrival";
 import type { PlaceSearchResult, TransportMode } from "@/types/trip";
 import { TRANSPORT_LABELS } from "@/utils/tripGeometry";
 
@@ -391,6 +392,7 @@ function RouteLegConnector({ variant, code, label, gradId }: RouteLegConnectorPr
       data-hp-leg=""
       data-leg-variant={variant}
       data-reached="false"
+      data-announced="false"
     >
       <svg
         className="hp-leg-svg hp-leg-svg-desktop"
@@ -459,9 +461,14 @@ function RouteLegConnector({ variant, code, label, gradId }: RouteLegConnectorPr
 
       <div className={`hp-leg-marker hp-marker-${markerSide}`}>
         <span className="hp-leg-code">{code}</span>
-        <span className="hp-leg-label">{label}</span>
-        <span className="hp-sr-only" data-hp-leg-status="">
-          {" — Chưa đến điểm dừng"}
+        <span className="hp-leg-label" data-hp-leg-label="">{label}</span>
+        <span
+          className="hp-sr-only"
+          data-hp-leg-status=""
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
         </span>
       </div>
     </div>
@@ -1161,14 +1168,22 @@ export function HomePreview() {
     );
     const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    const setLegReached = (leg: HTMLElement, reached: boolean, force = false) => {
+    const setLegReached = (leg: HTMLElement, reached: boolean, announceOnReach = true) => {
       const next = reached ? "true" : "false";
-      if (!force && leg.getAttribute("data-reached") === next) return;
+      const transition = getWaypointArrivalTransition(
+        leg.getAttribute("data-reached") === "true",
+        reached,
+        leg.getAttribute("data-announced") === "true",
+        announceOnReach
+      );
+      if (!transition.changed) return;
       leg.classList.toggle("is-reached", reached);
       leg.setAttribute("data-reached", next);
-      const statusEl = leg.querySelector<HTMLElement>("[data-hp-leg-status]");
-      if (statusEl) {
-        statusEl.textContent = reached ? " — Đã đến điểm dừng" : " — Chưa đến điểm dừng";
+      if (transition.shouldAnnounce) {
+        leg.setAttribute("data-announced", String(transition.hasAnnounced));
+        const statusEl = leg.querySelector<HTMLElement>("[data-hp-leg-status]");
+        const label = leg.querySelector<HTMLElement>("[data-hp-leg-label]")?.textContent?.trim();
+        if (statusEl) statusEl.textContent = label ? `Đã đến điểm dừng: ${label}` : "Đã đến điểm dừng";
       }
     };
 
@@ -1178,7 +1193,7 @@ export function HomePreview() {
       root.style.setProperty("--hp-window-p", "0.5");
       legNodes.forEach((leg) => {
         leg.style.setProperty("--hp-leg-p", "1");
-        setLegReached(leg, true, true);
+        setLegReached(leg, true, false);
       });
       revealNodes.forEach((node) => node.classList.add("is-visible"));
       return;
