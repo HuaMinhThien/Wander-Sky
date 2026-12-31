@@ -12,16 +12,21 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { AuthButton } from "@/components/AuthButton";
+import {
+  QUICK_CITY_PRESETS,
+  formatPlaceSubtitle,
+  rankAndDedupePlaces,
+} from "@/components/home-preview/placeUtils";
 import { searchLocations } from "@/services/weatherApi";
 import type { PlaceSearchResult, TransportMode } from "@/types/trip";
 import { TRANSPORT_LABELS } from "@/utils/tripGeometry";
 
 type Segment = "places" | "time" | "transport";
+type PlaceFieldKey = "origin" | "destination";
 
 const SEGMENT_ORDER: readonly Segment[] = ["places", "time", "transport"];
 const MODES: readonly TransportMode[] = ["car", "motorbike", "bike", "walk"];
 const TIME_PRESETS = ["05:30", "06:30", "08:00", "10:00", "14:00", "17:30"] as const;
-const QUICK_CITIES = ["Hà Nội", "TP. Hồ Chí Minh", "Đà Nẵng", "Đà Lạt"] as const;
 const WEEKDAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"] as const;
 
 const ROUTE_INSPIRATIONS = [
@@ -33,7 +38,8 @@ const ROUTE_INSPIRATIONS = [
     tag: "Cuối tuần · Đồi núi",
     summary: "Đường đèo thoáng, tiện so sánh nhiệt độ trước khi lên đỉnh.",
     image: "/img-thumbnail/tab2.png",
-    imageAlt: "Giao diện bản đồ lập lộ trình Wander Sky",
+    imageAlt: "Giao diện bản đồ lập lộ trình Wander Sky trên OpenStreetMap",
+    imagePosition: "78% 52%",
     weatherIcon: "/images/icon-partly-cloudy.webp",
     weatherLabel: "Xem mây & gió",
     accent: "mountain",
@@ -47,6 +53,7 @@ const ROUTE_INSPIRATIONS = [
     summary: "Gom các điểm dừng ven biển để canh khung giờ nắng dịu hơn.",
     image: "/img-thumbnail/tab3.png",
     imageAlt: "Giao diện khám phá lộ trình cộng đồng Wander Sky",
+    imagePosition: "50% 66%",
     weatherIcon: "/images/icon-sunny.webp",
     weatherLabel: "Canh giờ nắng",
     accent: "coast",
@@ -58,8 +65,9 @@ const ROUTE_INSPIRATIONS = [
     to: "Cầu Đất",
     tag: "Hẹn hò & Chill",
     summary: "Chọn quán trong nhà hoặc ngoài trời tùy xác suất mưa theo giờ.",
-    image: "/images/bg-today-large.svg",
-    imageAlt: "Nền bầu trời mây Wander Sky",
+    image: "/img-thumbnail/tab1.png",
+    imageAlt: "Giao diện dự báo thời tiết 24 giờ và 7 ngày của Wander Sky",
+    imagePosition: "32% 38%",
     weatherIcon: "/images/icon-overcast.webp",
     weatherLabel: "Theo dõi mưa",
     accent: "highland",
@@ -74,6 +82,7 @@ const STORY_STEPS = [
     previewTag: "BƯỚC 01 · PLANNER",
     image: "/img-thumbnail/tab2.png",
     imageAlt: "Màn hình lập lộ trình Wander Sky trên bản đồ",
+    imagePosition: "left top",
   },
   {
     id: "02",
@@ -81,7 +90,8 @@ const STORY_STEPS = [
     desc: "Mỗi chặng hiển thị điều kiện dự kiến dựa trên thời gian di chuyển ước tính để bạn chủ động.",
     previewTag: "BƯỚC 02 · THỜI TIẾT THEO ETA",
     image: "/img-thumbnail/tab2.png",
-    imageAlt: "Minh họa lộ trình và thời tiết tại từng điểm dừng",
+    imageAlt: "Minh họa lộ trình trên bản đồ kèm dự báo tại từng điểm dừng",
+    imagePosition: "86% 52%",
   },
   {
     id: "03",
@@ -90,6 +100,31 @@ const STORY_STEPS = [
     previewTag: "BƯỚC 03 · ĐIỀU CHỈNH",
     image: "/img-thumbnail/tab1.png",
     imageAlt: "Màn hình dự báo thời tiết Wander Sky",
+    imagePosition: "center top",
+  },
+] as const;
+
+const WINDOW_STAGES = [
+  {
+    step: "XUẤT PHÁT",
+    title: "Khởi hành thoáng",
+    desc: "Ưu tiên khung giờ sáng sớm trước khi nắng gắt hoặc có dông chiều.",
+    icon: "/images/icon-sunny.webp",
+    alt: "Biểu tượng trời nắng",
+  },
+  {
+    step: "DỌC ĐƯỜNG",
+    title: "Theo dõi theo ETA",
+    desc: "Đối chiếu mây, gió và nhiệt độ ước tính tại từng điểm dừng trên tuyến.",
+    icon: "/images/icon-partly-cloudy.webp",
+    alt: "Biểu tượng có mây",
+  },
+  {
+    step: "DỰ PHÒNG MƯA",
+    title: "Đổi điểm linh hoạt",
+    desc: "Ưu tiên quán cà phê hoặc địa điểm trong nhà trong tab Gợi ý dọc đường.",
+    icon: "/images/icon-rain.webp",
+    alt: "Biểu tượng trời mưa",
   },
 ] as const;
 
@@ -169,12 +204,63 @@ function TransportIcon({ mode }: { mode: TransportMode }) {
   );
 }
 
+interface RouteLegConnectorProps {
+  direction: "center-to-left" | "left-to-right" | "right-to-left" | "right-to-center";
+  markerSide: "left" | "right" | "center";
+  code: string;
+  label: string;
+  gradId: string;
+}
+
+function RouteLegConnector({
+  direction,
+  markerSide,
+  code,
+  label,
+  gradId,
+}: RouteLegConnectorProps) {
+  const pathD =
+    direction === "center-to-left"
+      ? "M600 0 C 600 62, 132 34, 132 108"
+      : direction === "left-to-right"
+        ? "M132 0 C 132 68, 1068 38, 1068 108"
+        : direction === "right-to-left"
+          ? "M1068 0 C 1068 68, 132 38, 132 108"
+          : "M1068 0 C 1068 68, 600 38, 600 108";
+
+  const endX = markerSide === "left" ? 132 : markerSide === "right" ? 1068 : 600;
+
+  return (
+    <div className={`hp-route-leg hp-leg-${markerSide}`} aria-hidden="true" data-hp-leg="">
+      <svg className="hp-leg-svg" viewBox="0 0 1200 112" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#7dd3fc" stopOpacity="0.8" />
+            <stop offset="100%" stopColor="#83e3e2" stopOpacity="0.95" />
+          </linearGradient>
+        </defs>
+        <path className="hp-leg-track" d={pathD} />
+        <path className="hp-leg-active" pathLength="100" d={pathD} stroke={`url(#${gradId})`} />
+        <circle className="hp-leg-node" cx={endX} cy={104} r="5.5" />
+      </svg>
+
+      <div className={`hp-leg-marker hp-marker-${markerSide}`}>
+        <span className="hp-leg-dot" />
+        <span className="hp-leg-code">{code}</span>
+        <span className="hp-leg-label">{label}</span>
+      </div>
+    </div>
+  );
+}
+
 interface PlaceInputProps {
   id: string;
   label: string;
   placeholder: string;
   value: string;
   selected: boolean;
+  isDropdownOpen: boolean;
+  onDropdownOpenChange: (open: boolean) => void;
   onFocusField: () => void;
   onChange: (value: string) => void;
   onPick: (place: PlaceSearchResult) => void;
@@ -187,64 +273,139 @@ function PlaceInput({
   placeholder,
   value,
   selected,
+  isDropdownOpen,
+  onDropdownOpenChange,
   onFocusField,
   onChange,
   onPick,
   onClear,
 }: PlaceInputProps) {
   const listboxId = `${id}-listbox`;
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const userEditedRef = useRef(false);
+
   const [items, setItems] = useState<PlaceSearchResult[]>([]);
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
   const [highlightIndex, setHighlightIndex] = useState(-1);
 
+  const cancelPending = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (abortRef.current) {
+      abortRef.current.abort();
+      abortRef.current = null;
+    }
+  }, []);
+
+  const closeDropdown = useCallback(() => {
+    cancelPending();
+    setBusy(false);
+    setHighlightIndex(-1);
+    onDropdownOpenChange(false);
+  }, [cancelPending, onDropdownOpenChange]);
+
+  // Dismiss dropdown when clicking outside this specific field (including elsewhere in popover)
+  useEffect(() => {
+    if (!isDropdownOpen) return;
+    const handleOutside = (event: MouseEvent) => {
+      if (fieldRef.current && !fieldRef.current.contains(event.target as Node)) {
+        closeDropdown();
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [isDropdownOpen, closeDropdown]);
+
+  // Fetch suggestions only after active user typing on an uncommitted field
   useEffect(() => {
     const trimmed = value.trim();
     if (selected || trimmed.length < 2) {
+      cancelPending();
       setItems([]);
       setBusy(false);
-      setOpen(false);
+      setHasSearched(false);
       setHighlightIndex(-1);
+      if (isDropdownOpen) onDropdownOpenChange(false);
       return;
     }
 
+    if (!userEditedRef.current) {
+      return;
+    }
+
+    cancelPending();
     const abort = new AbortController();
-    const timer = window.setTimeout(() => {
+    abortRef.current = abort;
+
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
       setBusy(true);
-      setOpen(true);
+      setHasSearched(false);
+      onDropdownOpenChange(true);
+
       void searchLocations(trimmed, { signal: abort.signal })
         .then((places) => {
           if (abort.signal.aborted) return;
-          setItems(places.slice(0, 5));
-          setHighlightIndex(places.length > 0 ? 0 : -1);
+          const ranked = rankAndDedupePlaces(places, trimmed, 5);
+          setItems(ranked);
+          setHasSearched(true);
+          setHighlightIndex(ranked.length > 0 ? 0 : -1);
         })
         .catch(() => {
           if (!abort.signal.aborted) {
             setItems([]);
+            setHasSearched(true);
             setHighlightIndex(-1);
           }
         })
         .finally(() => {
-          if (!abort.signal.aborted) setBusy(false);
+          if (!abort.signal.aborted) {
+            setBusy(false);
+            if (abortRef.current === abort) abortRef.current = null;
+          }
         });
     }, 240);
 
     return () => {
-      abort.abort();
-      window.clearTimeout(timer);
+      cancelPending();
     };
-  }, [value, selected]);
+  }, [value, selected, cancelPending, isDropdownOpen, onDropdownOpenChange]);
+
+  // Cleanup pending search on unmount
+  useEffect(() => () => cancelPending(), [cancelPending]);
 
   const chooseItem = (item: PlaceSearchResult) => {
+    userEditedRef.current = false;
+    cancelPending();
+    setItems([]);
+    setBusy(false);
+    setHasSearched(false);
+    setHighlightIndex(-1);
+    onDropdownOpenChange(false);
     onChange(item.name);
     onPick(item);
-    setItems([]);
-    setOpen(false);
-    setHighlightIndex(-1);
   };
 
+  const showOverlay = isDropdownOpen && !selected && (busy || items.length > 0 || hasSearched);
+
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (!open || items.length === 0) return;
+    if (event.key === "Escape") {
+      if (showOverlay) {
+        event.preventDefault();
+        event.stopPropagation();
+        userEditedRef.current = false;
+        closeDropdown();
+      }
+      return;
+    }
+
+    if (!showOverlay || items.length === 0) return;
+
     if (event.key === "ArrowDown") {
       event.preventDefault();
       setHighlightIndex((prev) => (prev + 1) % items.length);
@@ -258,7 +419,16 @@ function PlaceInput({
   };
 
   return (
-    <div className="hp-place-field">
+    <div
+      className="hp-place-field"
+      ref={fieldRef}
+      onBlur={(e) => {
+        if (!fieldRef.current?.contains(e.relatedTarget as Node | null)) {
+          userEditedRef.current = false;
+          closeDropdown();
+        }
+      }}
+    >
       <label htmlFor={id} className="hp-field-label">
         {label}
         {selected && <span className="hp-field-badge">Đã chọn</span>}
@@ -267,21 +437,26 @@ function PlaceInput({
         <input
           id={id}
           type="text"
+          className="hp-place-input"
           value={value}
           placeholder={placeholder}
           autoComplete="off"
           role="combobox"
-          aria-expanded={open && (items.length > 0 || busy)}
+          aria-expanded={showOverlay}
           aria-controls={listboxId}
           aria-autocomplete="list"
           aria-activedescendant={
-            open && highlightIndex >= 0 ? `${id}-opt-${highlightIndex}` : undefined
+            showOverlay && highlightIndex >= 0 && items[highlightIndex]
+              ? `${id}-opt-${highlightIndex}`
+              : undefined
           }
           onFocus={() => {
             onFocusField();
-            if (items.length > 0 && !selected) setOpen(true);
           }}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => {
+            userEditedRef.current = true;
+            onChange(e.target.value);
+          }}
           onKeyDown={handleKeyDown}
         />
         {value && (
@@ -289,36 +464,58 @@ function PlaceInput({
             type="button"
             className="hp-input-clear"
             aria-label={`Xóa ${label.toLowerCase()}`}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
-              onClear();
+              userEditedRef.current = false;
+              cancelPending();
               setItems([]);
-              setOpen(false);
+              setBusy(false);
+              setHasSearched(false);
+              setHighlightIndex(-1);
+              onDropdownOpenChange(false);
+              onClear();
+              document.getElementById(id)?.focus();
             }}
           >
             ×
           </button>
         )}
       </div>
-      {open && (items.length > 0 || busy) && (
-        <div id={listboxId} className="hp-suggestions" role="listbox" aria-label={`Gợi ý ${label.toLowerCase()}`}>
+      {showOverlay && (
+        <div
+          id={listboxId}
+          className="hp-suggestions"
+          role="listbox"
+          aria-label={`Gợi ý ${label.toLowerCase()}`}
+        >
           {busy && items.length === 0 ? (
-            <p className="hp-suggest-empty">Đang tìm địa điểm…</p>
+            <p className="hp-suggest-empty" role="status">
+              Đang tìm địa điểm…
+            </p>
+          ) : items.length === 0 ? (
+            <p className="hp-suggest-empty" role="status">
+              Không tìm thấy địa điểm phù hợp. Thử thêm quận hoặc tỉnh.
+            </p>
           ) : (
-            items.map((item, idx) => (
-              <button
-                type="button"
-                id={`${id}-opt-${idx}`}
-                role="option"
-                aria-selected={idx === highlightIndex}
-                key={item.id}
-                className={idx === highlightIndex ? "is-highlighted" : ""}
-                onMouseEnter={() => setHighlightIndex(idx)}
-                onClick={() => chooseItem(item)}
-              >
-                <strong>{item.name}</strong>
-                <small>{item.displayName}</small>
-              </button>
-            ))
+            items.map((item, idx) => {
+              const subtitle = formatPlaceSubtitle(item);
+              return (
+                <button
+                  type="button"
+                  id={`${id}-opt-${idx}`}
+                  role="option"
+                  aria-selected={idx === highlightIndex}
+                  key={item.id}
+                  className={idx === highlightIndex ? "is-highlighted" : ""}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseEnter={() => setHighlightIndex(idx)}
+                  onClick={() => chooseItem(item)}
+                >
+                  <strong>{item.name}</strong>
+                  {subtitle && <small>{subtitle}</small>}
+                </button>
+              );
+            })
           )}
         </div>
       )}
@@ -435,7 +632,8 @@ export function HomePreview() {
   const [to, setTo] = useState("");
   const [origin, setOrigin] = useState<PlaceSearchResult | null>(null);
   const [destination, setDestination] = useState<PlaceSearchResult | null>(null);
-  const [focusedPlace, setFocusedPlace] = useState<"origin" | "destination">("origin");
+  const [focusedPlace, setFocusedPlace] = useState<PlaceFieldKey>("origin");
+  const [openDropdown, setOpenDropdown] = useState<PlaceFieldKey | null>(null);
   const [date, setDate] = useState("");
   const [time, setTime] = useState("08:00");
   const [mode, setMode] = useState<TransportMode>("car");
@@ -469,11 +667,15 @@ export function HomePreview() {
   const popoverInnerRef = useRef<HTMLDivElement>(null);
   const popoverCloseRef = useRef<HTMLButtonElement>(null);
   const storyRef = useRef<HTMLElement>(null);
+  const windowStripRef = useRef<HTMLElement>(null);
   const storyTabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const closeTimerRef = useRef<number | null>(null);
   const lastActiveRef = useRef<Segment | null>(null);
   const restoreFocusElRef = useRef<HTMLElement | null>(null);
   const pendingRestoreFocusRef = useRef<HTMLElement | null>(null);
+  const openDropdownRef = useRef<PlaceFieldKey | null>(null);
+
+  openDropdownRef.current = openDropdown;
 
   const popoverId = useId();
   const originInputId = useId();
@@ -491,6 +693,7 @@ export function HomePreview() {
   const selectSegment = useCallback(
     (next: Segment | null, options?: { restoreFocus?: boolean }) => {
       setNotice("");
+      setOpenDropdown(null);
       if (closeTimerRef.current) {
         window.clearTimeout(closeTimerRef.current);
         closeTimerRef.current = null;
@@ -528,7 +731,6 @@ export function HomePreview() {
       lastActiveRef.current = next;
       setActive(next);
       setMountedPopover(next);
-      // Wait a frame so initial closed styles commit before animating in
       window.requestAnimationFrame(() => setPopoverOpen(true));
     },
     [active]
@@ -559,11 +761,10 @@ export function HomePreview() {
       visible: true,
     });
 
-    // Compute popover horizontal anchor smoothly under active segment
     const wrapWidth = wrap.getBoundingClientRect().width;
     const desiredWidth =
       current === "places"
-        ? Math.min(620, wrapWidth)
+        ? Math.min(640, wrapWidth)
         : current === "time"
           ? Math.min(480, wrapWidth)
           : Math.min(390, wrapWidth);
@@ -598,7 +799,7 @@ export function HomePreview() {
     };
   }, [updatePillGeometry]);
 
-  // Smoothly animate popover shell height as content switches or suggestions appear
+  // Smoothly animate popover shell height as content switches
   useEffect(() => {
     const inner = popoverInnerRef.current;
     if (!inner || !mountedPopover || typeof ResizeObserver === "undefined") {
@@ -612,7 +813,7 @@ export function HomePreview() {
     return () => ro.disconnect();
   }, [mountedPopover, from, to, origin, destination, date, time, mode]);
 
-  // Close on outside click & Escape
+  // Close popover on outside click & Escape (Escape closes active autocomplete first)
   useEffect(() => {
     const handleOutside = (event: MouseEvent) => {
       if (searchWrapRef.current && !searchWrapRef.current.contains(event.target as Node)) {
@@ -620,7 +821,13 @@ export function HomePreview() {
       }
     };
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && active) {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (openDropdownRef.current) {
+        event.preventDefault();
+        setOpenDropdown(null);
+        return;
+      }
+      if (active) {
         event.preventDefault();
         selectSegment(null, { restoreFocus: true });
       }
@@ -722,38 +929,84 @@ export function HomePreview() {
     }
   }, [active]);
 
-  // Cleanup close timer
   useEffect(() => {
     return () => {
       if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
     };
   }, []);
 
-  // Scroll-driven CSS variables + sticky story step tracking
+  // Scroll-driven CSS variables + sticky story step tracking + contained parallax + route legs
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
 
+    const legNodes = Array.from(root.querySelectorAll<HTMLElement>("[data-hp-leg]"));
+    const revealNodes = Array.from(
+      root.querySelectorAll<HTMLElement>("[data-hp-reveal], [data-hp-text-reveal]")
+    );
     const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
     if (prefersReduced) {
       root.style.setProperty("--hp-hero-p", "0");
-      root.style.setProperty("--hp-spine-p", "1");
       root.style.setProperty("--hp-story-p", "0.5");
+      root.style.setProperty("--hp-window-p", "0.5");
+      legNodes.forEach((leg) => {
+        leg.style.setProperty("--hp-leg-p", "1");
+        leg.classList.add("is-reached");
+      });
+      revealNodes.forEach((node) => node.classList.add("is-visible"));
       return;
     }
+
+    root.setAttribute("data-hp-ready", "true");
+
+    const observer =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            (entries, obs) => {
+              entries.forEach((entry) => {
+                if (entry.isIntersecting) {
+                  entry.target.classList.add("is-visible");
+                  obs.unobserve(entry.target);
+                }
+              });
+            },
+            { threshold: 0.02, rootMargin: "0px 0px -2% 0px" }
+          )
+        : null;
+
+    revealNodes.forEach((node) => {
+      if (observer) observer.observe(node);
+      else node.classList.add("is-visible");
+    });
 
     let rafId = 0;
     const updateScrollVars = () => {
       rafId = 0;
       const scrollY = window.scrollY;
       const vh = window.innerHeight || 1;
-      const maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
       const heroP = Math.max(0, Math.min(1, scrollY / (vh * 0.9)));
-      const spineP = Math.max(0, Math.min(1, scrollY / (maxScroll * 0.92)));
-
       root.style.setProperty("--hp-hero-p", heroP.toFixed(4));
-      root.style.setProperty("--hp-spine-p", spineP.toFixed(4));
 
+      // Eagerly reveal any node already near/above viewport so fast scrolls never hide content
+      revealNodes.forEach((node) => {
+        if (!node.classList.contains("is-visible") && node.getBoundingClientRect().top < vh * 1.02) {
+          node.classList.add("is-visible");
+          observer?.unobserve(node);
+        }
+      });
+
+      // Route legs draw progressively as they traverse the viewport
+      legNodes.forEach((leg) => {
+        const rect = leg.getBoundingClientRect();
+        const start = vh * 0.94;
+        const end = vh * 0.58;
+        const p = Math.max(0, Math.min(1, (start - rect.top) / Math.max(1, start - end)));
+        leg.style.setProperty("--hp-leg-p", p.toFixed(4));
+        leg.classList.toggle("is-reached", p >= 0.88);
+      });
+
+      // Sticky story step progression
       const storyEl = storyRef.current;
       if (storyEl) {
         const rect = storyEl.getBoundingClientRect();
@@ -763,6 +1016,15 @@ export function HomePreview() {
         root.style.setProperty("--hp-story-p", storyP.toFixed(4));
         const nextStep = storyP < 0.34 ? 0 : storyP < 0.68 ? 1 : 2;
         setActiveStoryStep((prev) => (prev === nextStep ? prev : nextStep));
+      }
+
+      // Contained parallax window strip progress (0 entering bottom -> 1 exiting top)
+      const windowEl = windowStripRef.current;
+      if (windowEl) {
+        const rect = windowEl.getBoundingClientRect();
+        const span = Math.max(1, vh + rect.height);
+        const windowP = Math.max(0, Math.min(1, (vh - rect.top) / span));
+        root.style.setProperty("--hp-window-p", windowP.toFixed(4));
       }
     };
 
@@ -775,49 +1037,10 @@ export function HomePreview() {
     window.addEventListener("resize", onScroll, { passive: true });
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
+      observer?.disconnect();
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
     };
-  }, []);
-
-  // Scroll-triggered reveals with progressive enhancement
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-
-    const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const nodes = Array.from(root.querySelectorAll<HTMLElement>("[data-hp-reveal]"));
-    if (prefersReduced || typeof IntersectionObserver === "undefined") {
-      nodes.forEach((node) => node.classList.add("is-visible"));
-      return;
-    }
-
-    root.setAttribute("data-hp-ready", "true");
-    // Immediately reveal anything already in or above the viewport
-    const vh = window.innerHeight || 900;
-    nodes.forEach((node) => {
-      if (node.getBoundingClientRect().top < vh * 0.94) {
-        node.classList.add("is-visible");
-      }
-    });
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("is-visible");
-            observer.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.06, rootMargin: "0px 0px -3% 0px" }
-    );
-
-    nodes.forEach((node) => {
-      if (!node.classList.contains("is-visible")) observer.observe(node);
-    });
-
-    return () => observer.disconnect();
   }, []);
 
   const handleSegmentKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, seg: Segment) => {
@@ -854,6 +1077,7 @@ export function HomePreview() {
   };
 
   const swapLocations = () => {
+    setOpenDropdown(null);
     const prevFrom = from;
     const prevOrigin = origin;
     setFrom(to);
@@ -862,21 +1086,24 @@ export function HomePreview() {
     setDestination(prevOrigin);
   };
 
-  const applyQuickCity = (city: string) => {
+  const applyQuickCityPreset = (preset: PlaceSearchResult) => {
+    setOpenDropdown(null);
+    setNotice("");
     if (focusedPlace === "origin") {
-      setFrom(city);
-      setOrigin(null);
-      document.getElementById(originInputId)?.focus();
+      setFrom(preset.name);
+      setOrigin(preset);
+      if (!destination) {
+        setFocusedPlace("destination");
+      }
     } else {
-      setTo(city);
-      setDestination(null);
-      document.getElementById(destInputId)?.focus();
+      setTo(preset.name);
+      setDestination(preset);
     }
   };
 
   const startTrip = () => {
     if (!origin || !destination) {
-      setNotice("Chọn điểm đi và điểm đến từ danh sách gợi ý để chuyển sang Planner.");
+      setNotice("Chọn điểm đi và điểm đến từ gợi ý (hoặc nút chọn nhanh kèm tọa độ) để sang Planner.");
       selectSegment("places");
       return;
     }
@@ -900,28 +1127,6 @@ export function HomePreview() {
 
   return (
     <main className="home-preview" ref={rootRef}>
-      {/* Connected scroll-drawn route spine running quietly behind sections */}
-      <div className="hp-spine-track" aria-hidden="true">
-        <svg viewBox="0 0 120 1000" preserveAspectRatio="none">
-          <defs>
-            <linearGradient id="hp-spine-grad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#7dd3fc" stopOpacity="0.7" />
-              <stop offset="50%" stopColor="#83e3e2" stopOpacity="0.6" />
-              <stop offset="100%" stopColor="#818cf8" stopOpacity="0.55" />
-            </linearGradient>
-          </defs>
-          <path
-            className="hp-spine-bg"
-            d="M60 0 C 96 140, 24 270, 60 420 S 98 670, 60 820 S 42 940, 60 1000"
-          />
-          <path
-            className="hp-spine-active"
-            pathLength="1"
-            d="M60 0 C 96 140, 24 270, 60 420 S 98 670, 60 820 S 42 940, 60 1000"
-          />
-        </svg>
-      </div>
-
       {/* Preview status banner */}
       <div className="hp-ribbon" inert={isMobileModal}>
         <div className="hp-ribbon-inner">
@@ -977,16 +1182,16 @@ export function HomePreview() {
 
         <div className="hp-container hp-hero-inner">
           <div className="hp-hero-copy" inert={isMobileModal}>
-            <span className="hp-eyebrow">
+            <span className="hp-eyebrow hp-hero-enter" style={{ ["--hp-delay" as string]: "0ms" }}>
               <span className="hp-eyebrow-dot" aria-hidden="true" />
               ĐI ĐÂU CŨNG CÓ DỰ BÁO ĐỒNG HÀNH
             </span>
-            <h1>
+            <h1 className="hp-hero-enter" style={{ ["--hp-delay" as string]: "70ms" }}>
               Lên kế hoạch cho chuyến đi,
               <br />
               <em>nhìn cả thời tiết dọc đường.</em>
             </h1>
-            <p>
+            <p className="hp-hero-enter" style={{ ["--hp-delay" as string]: "140ms" }}>
               Chọn điểm đi, điểm đến, giờ khởi hành và phương tiện. Wander Sky kết nối
               tuyến đường với dự báo thời tiết tại từng điểm dừng.
             </p>
@@ -1001,7 +1206,6 @@ export function HomePreview() {
               aria-label="Thông tin tìm lộ trình"
               inert={isMobileModal}
             >
-              {/* Sliding highlight indicator */}
               <div
                 className="hp-pill-indicator"
                 aria-hidden="true"
@@ -1100,7 +1304,6 @@ export function HomePreview() {
               </button>
             </div>
 
-            {/* Mobile sheet scrim */}
             {mountedPopover && (
               <div
                 className={`hp-scrim${popoverOpen ? " is-open" : ""}`}
@@ -1109,7 +1312,6 @@ export function HomePreview() {
               />
             )}
 
-            {/* Spatially gliding single popover shell */}
             {mountedPopover && (
               <div
                 id={popoverId}
@@ -1151,7 +1353,9 @@ export function HomePreview() {
                     <div className="hp-panel">
                       <div className="hp-panel-head">
                         <h2>Bạn muốn đi đâu?</h2>
-                        <p>Nhập từ khóa và chọn từ gợi ý để mang tọa độ chính xác sang Planner.</p>
+                        <p>
+                          Gõ từ khóa rồi chọn từ danh sách gợi ý để mang đúng tọa độ sang Planner.
+                        </p>
                       </div>
 
                       <div className="hp-place-grid">
@@ -1161,6 +1365,12 @@ export function HomePreview() {
                           placeholder="Ví dụ: Hà Nội, Quận 1…"
                           value={from}
                           selected={Boolean(origin)}
+                          isDropdownOpen={openDropdown === "origin"}
+                          onDropdownOpenChange={(open) => {
+                            setOpenDropdown((prev) =>
+                              open ? "origin" : prev === "origin" ? null : prev
+                            );
+                          }}
                           onFocusField={() => setFocusedPlace("origin")}
                           onChange={(val) => {
                             setFrom(val);
@@ -1168,6 +1378,7 @@ export function HomePreview() {
                           }}
                           onPick={(place) => {
                             setOrigin(place);
+                            setNotice("");
                             if (!destination) {
                               setFocusedPlace("destination");
                               document.getElementById(destInputId)?.focus();
@@ -1194,12 +1405,21 @@ export function HomePreview() {
                           placeholder="Ví dụ: Tam Đảo, Hội An…"
                           value={to}
                           selected={Boolean(destination)}
+                          isDropdownOpen={openDropdown === "destination"}
+                          onDropdownOpenChange={(open) => {
+                            setOpenDropdown((prev) =>
+                              open ? "destination" : prev === "destination" ? null : prev
+                            );
+                          }}
                           onFocusField={() => setFocusedPlace("destination")}
                           onChange={(val) => {
                             setTo(val);
                             setDestination(null);
                           }}
-                          onPick={(place) => setDestination(place)}
+                          onPick={(place) => {
+                            setDestination(place);
+                            setNotice("");
+                          }}
                           onClear={() => {
                             setTo("");
                             setDestination(null);
@@ -1207,27 +1427,39 @@ export function HomePreview() {
                         />
                       </div>
 
-                      <div className="hp-quick-row">
-                        <span className="hp-quick-label">Gợi ý tìm nhanh:</span>
+                      <div className="hp-quick-block">
+                        <div className="hp-quick-meta">
+                          <span className="hp-quick-label">
+                            Chọn nhanh cho{" "}
+                            <strong>{focusedPlace === "origin" ? "Điểm đi" : "Điểm đến"}</strong>:
+                          </span>
+                          <span className="hp-quick-note">Đã kèm tọa độ trung tâm</span>
+                        </div>
                         <div className="hp-quick-chips">
-                          {QUICK_CITIES.map((city) => (
-                            <button
-                              type="button"
-                              key={city}
-                              className="hp-chip"
-                              onClick={() => applyQuickCity(city)}
-                            >
-                              {city}
-                            </button>
-                          ))}
+                          {QUICK_CITY_PRESETS.map((preset) => {
+                            const isPicked =
+                              (focusedPlace === "origin" && origin?.id === preset.id) ||
+                              (focusedPlace === "destination" && destination?.id === preset.id);
+                            return (
+                              <button
+                                type="button"
+                                key={preset.id}
+                                aria-pressed={isPicked}
+                                className={`hp-chip${isPicked ? " is-active" : ""}`}
+                                onClick={() => applyQuickCityPreset(preset)}
+                              >
+                                {preset.name}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
 
                       <div className="hp-panel-foot">
                         <span className="hp-foot-hint">
                           {origin && destination
-                            ? "Đã sẵn sàng chọn giờ khởi hành."
-                            : "Chọn cả hai điểm để tạo tuyến."}
+                            ? "Đã có đủ tọa độ — sẵn sàng chọn giờ đi."
+                            : "Chọn cả hai điểm để chuyển sang Planner."}
                         </span>
                         <button
                           type="button"
@@ -1306,9 +1538,7 @@ export function HomePreview() {
                             key={item}
                             aria-pressed={mode === item}
                             className={`hp-mode-card${mode === item ? " is-selected" : ""}`}
-                            onClick={() => {
-                              setMode(item);
-                            }}
+                            onClick={() => setMode(item)}
                           >
                             <span className="hp-mode-icon">
                               <TransportIcon mode={item} />
@@ -1394,20 +1624,34 @@ export function HomePreview() {
         </div>
       </section>
 
+      {/* ROUTE CONNECTOR 01 — LEFT */}
+      <div className="hp-container" inert={isMobileModal}>
+        <RouteLegConnector
+          direction="center-to-left"
+          markerSide="left"
+          code="01"
+          label="Cảm hứng lộ trình"
+          gradId="hp-leg-grad-1"
+        />
+      </div>
+
       {/* SECTION 1: JOURNEY INSPIRATIONS */}
       <section className="hp-section" id="journeys" inert={isMobileModal}>
         <div className="hp-container">
-          <div className="hp-section-node" aria-hidden="true" />
-          <div className="hp-section-head" data-hp-reveal="">
+          <div className="hp-section-head">
             <div>
-              <span className="hp-eyebrow">CHẶNG 01 · CẢM HỨNG LỘ TRÌNH</span>
-              <h2>Chuyến đi mẫu, cảm hứng thật.</h2>
-              <p>
+              <span className="hp-eyebrow" data-hp-text-reveal="">
+                CHẶNG 01 · CẢM HỨNG LỘ TRÌNH
+              </span>
+              <h2 data-hp-text-reveal="" style={{ ["--hp-delay" as string]: "70ms" }}>
+                Chuyến đi mẫu, cảm hứng thật.
+              </h2>
+              <p data-hp-text-reveal="" style={{ ["--hp-delay" as string]: "140ms" }}>
                 Tham khảo các ý tưởng hành trình phổ biến rồi mở Cộng đồng để chọn mẫu thực tế
                 làm điểm bắt đầu.
               </p>
             </div>
-            <Link className="hp-text-link" href="/community">
+            <Link className="hp-text-link" href="/community" data-hp-reveal="">
               Xem cộng đồng <span aria-hidden="true">↗</span>
             </Link>
           </div>
@@ -1419,10 +1663,15 @@ export function HomePreview() {
                 key={route.id}
                 className={`hp-route-card hp-route-${route.accent}`}
                 data-hp-reveal=""
-                style={{ ["--hp-delay" as string]: `${idx * 60}ms` }}
+                style={{ ["--hp-delay" as string]: `${idx * 70}ms` }}
               >
                 <div className="hp-card-media">
-                  <img src={route.image} alt={route.imageAlt} loading="lazy" />
+                  <img
+                    src={route.image}
+                    alt={route.imageAlt}
+                    loading="lazy"
+                    style={{ objectPosition: route.imagePosition }}
+                  />
                   <div className="hp-card-scrim" aria-hidden="true" />
                   <div className="hp-card-top">
                     <span className="hp-card-index">0{idx + 1}</span>
@@ -1454,16 +1703,34 @@ export function HomePreview() {
         </div>
       </section>
 
+      {/* ROUTE CONNECTOR 02 — RIGHT */}
+      <div className="hp-container" inert={isMobileModal}>
+        <RouteLegConnector
+          direction="left-to-right"
+          markerSide="right"
+          code="02"
+          label="Thời tiết theo điểm dừng"
+          gradId="hp-leg-grad-2"
+        />
+      </div>
+
       {/* SECTION 2: STICKY SCROLL STORY */}
       <section className="hp-section hp-story-section" id="story" ref={storyRef} inert={isMobileModal}>
         <div className="hp-container">
-          <div className="hp-section-node" aria-hidden="true" />
           <div className="hp-story-grid">
             <div className="hp-story-left">
-              <div data-hp-reveal="">
-                <span className="hp-eyebrow">CHẶNG 02 · THỜI TIẾT ĐI CÙNG HÀNH TRÌNH</span>
-                <h2>Mỗi điểm dừng,<br />đúng lúc bạn đến.</h2>
-                <p className="hp-story-intro">
+              <div>
+                <span className="hp-eyebrow" data-hp-text-reveal="">
+                  CHẶNG 02 · THỜI TIẾT ĐI CÙNG HÀNH TRÌNH
+                </span>
+                <h2 data-hp-text-reveal="" style={{ ["--hp-delay" as string]: "70ms" }}>
+                  Mỗi điểm dừng,<br />đúng lúc bạn đến.
+                </h2>
+                <p
+                  className="hp-story-intro"
+                  data-hp-text-reveal=""
+                  style={{ ["--hp-delay" as string]: "140ms" }}
+                >
                   Thay vì xem thời tiết rời rạc, Planner ghép tuyến đường với giờ dự kiến đến để
                   bạn cân nhắc đổi giờ hoặc chọn chỗ dừng phù hợp hơn.
                 </p>
@@ -1500,7 +1767,7 @@ export function HomePreview() {
                 ))}
               </div>
 
-              <Link className="hp-outline-btn" href="/planner">
+              <Link className="hp-outline-btn" href="/planner" data-hp-reveal="">
                 Mở bản đồ Planner <span aria-hidden="true">↗</span>
               </Link>
             </div>
@@ -1534,6 +1801,7 @@ export function HomePreview() {
                           src={step.image}
                           alt={step.imageAlt}
                           className="hp-story-img"
+                          style={{ objectPosition: step.imagePosition }}
                         />
                       </div>
                     ))}
@@ -1569,15 +1837,131 @@ export function HomePreview() {
         </div>
       </section>
 
-      {/* SECTION 3: EXPLORE & QUICK WEATHER (Symmetric 2-column Bento) */}
+      {/* ROUTE CONNECTOR 03 — LEFT */}
+      <div className="hp-container" inert={isMobileModal}>
+        <RouteLegConnector
+          direction="right-to-left"
+          markerSide="left"
+          code="03"
+          label="Góc nhìn thời tiết dọc tuyến"
+          gradId="hp-leg-grad-3"
+        />
+      </div>
+
+      {/* SECTION 3 (NEW): CONTAINED PARALLAX CUTOUT WEATHER STRIP */}
+      <section
+        className="hp-section hp-window-section"
+        id="weather-window"
+        ref={windowStripRef}
+        inert={isMobileModal}
+      >
+        <div className="hp-container">
+          <div className="hp-window-shell">
+            {/* Slower background parallax layer using existing project SVG asset */}
+            <div className="hp-window-bg" aria-hidden="true">
+              <img
+                src="/images/bg-today-large.svg"
+                alt=""
+                className="hp-window-bg-art"
+              />
+              <div className="hp-window-bg-wash" />
+              <div className="hp-window-drift">
+                <img
+                  src="/images/icon-sunny.webp"
+                  alt=""
+                  width={54}
+                  height={54}
+                  className="hp-drift-icon hp-drift-1"
+                />
+                <img
+                  src="/images/icon-partly-cloudy.webp"
+                  alt=""
+                  width={64}
+                  height={64}
+                  className="hp-drift-icon hp-drift-2"
+                />
+                <img
+                  src="/images/icon-overcast.webp"
+                  alt=""
+                  width={58}
+                  height={58}
+                  className="hp-drift-icon hp-drift-3"
+                />
+              </div>
+            </div>
+
+            {/* Designed sculpted cutout strip */}
+            <div className="hp-window-cutout hp-cutout-top" aria-hidden="true" />
+            <div className="hp-window-cutout hp-cutout-bottom" aria-hidden="true" />
+
+            {/* Foreground main content layer */}
+            <div className="hp-window-content">
+              <div className="hp-window-head">
+                <div>
+                  <span className="hp-eyebrow" data-hp-text-reveal="">
+                    CHẶNG 03 · CỬA SỔ THỜI TIẾT
+                  </span>
+                  <h2 data-hp-text-reveal="" style={{ ["--hp-delay" as string]: "70ms" }}>
+                    Nhìn trước cả chuyến đi trong một dải nhìn.
+                  </h2>
+                  <p data-hp-text-reveal="" style={{ ["--hp-delay" as string]: "140ms" }}>
+                    Cấu trúc gợi ý cách Wander Sky ghép thông tin thời tiết với từng nhịp di
+                    chuyển — dữ liệu dự báo thật được nạp khi bạn mở Planner.
+                  </p>
+                </div>
+                <Link href="/planner" className="hp-window-cta" data-hp-reveal="">
+                  Thử lập tuyến ngay <span aria-hidden="true">→</span>
+                </Link>
+              </div>
+
+              <div className="hp-window-ribbon">
+                <div className="hp-window-rail" aria-hidden="true" />
+                {WINDOW_STAGES.map((stage, idx) => (
+                  <article
+                    key={stage.step}
+                    className="hp-window-stage"
+                    data-hp-reveal=""
+                    style={{ ["--hp-delay" as string]: `${idx * 80}ms` }}
+                  >
+                    <div className="hp-stage-icon-wrap">
+                      <img src={stage.icon} alt={stage.alt} width={34} height={34} />
+                    </div>
+                    <span className="hp-stage-step">{stage.step}</span>
+                    <h3>{stage.title}</h3>
+                    <p>{stage.desc}</p>
+                  </article>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ROUTE CONNECTOR 04 — RIGHT */}
+      <div className="hp-container" inert={isMobileModal}>
+        <RouteLegConnector
+          direction="left-to-right"
+          markerSide="right"
+          code="04"
+          label="Mở rộng trải nghiệm"
+          gradId="hp-leg-grad-4"
+        />
+      </div>
+
+      {/* SECTION 4: EXPLORE & QUICK WEATHER (Symmetric 2-column Bento) */}
       <section className="hp-section" id="explore" inert={isMobileModal}>
         <div className="hp-container">
-          <div className="hp-section-node" aria-hidden="true" />
-          <div className="hp-section-head hp-center-head" data-hp-reveal="">
+          <div className="hp-section-head hp-center-head">
             <div>
-              <span className="hp-eyebrow">CHẶNG 03 · MỞ RỘNG TRẢI NGHIỆM</span>
-              <h2>Chọn nhanh hướng bạn muốn bắt đầu.</h2>
-              <p>Đi sâu vào các lộ trình cộng đồng hoặc tra cứu thời tiết trực tiếp.</p>
+              <span className="hp-eyebrow" data-hp-text-reveal="">
+                CHẶNG 04 · MỞ RỘNG TRẢI NGHIỆM
+              </span>
+              <h2 data-hp-text-reveal="" style={{ ["--hp-delay" as string]: "70ms" }}>
+                Chọn nhanh hướng bạn muốn bắt đầu.
+              </h2>
+              <p data-hp-text-reveal="" style={{ ["--hp-delay" as string]: "140ms" }}>
+                Đi sâu vào các lộ trình cộng đồng hoặc tra cứu thời tiết trực tiếp.
+              </p>
             </div>
           </div>
 
@@ -1644,7 +2028,18 @@ export function HomePreview() {
         </div>
       </section>
 
-      {/* SECTION 4: CLOSING CTA */}
+      {/* ROUTE CONNECTOR 05 — CENTER */}
+      <div className="hp-container" inert={isMobileModal}>
+        <RouteLegConnector
+          direction="right-to-center"
+          markerSide="center"
+          code="05"
+          label="Lên đường"
+          gradId="hp-leg-grad-5"
+        />
+      </div>
+
+      {/* SECTION 5: CLOSING CTA */}
       <section className="hp-cta-section" id="cta" inert={isMobileModal}>
         <div className="hp-container">
           <div className="hp-cta-card" data-hp-reveal="">
@@ -1655,9 +2050,13 @@ export function HomePreview() {
               aria-hidden="true"
             />
             <div className="hp-cta-content">
-              <span className="hp-eyebrow">ĐIỂM ĐẾN ĐANG CHỜ</span>
-              <h2>Sẵn sàng lên lộ trình mới?</h2>
-              <p>
+              <span className="hp-eyebrow" data-hp-text-reveal="">
+                ĐIỂM ĐẾN ĐANG CHỜ
+              </span>
+              <h2 data-hp-text-reveal="" style={{ ["--hp-delay" as string]: "70ms" }}>
+                Sẵn sàng lên lộ trình mới?
+              </h2>
+              <p data-hp-text-reveal="" style={{ ["--hp-delay" as string]: "140ms" }}>
                 Quay lại thanh tìm kiếm để chọn điểm đi, điểm đến hoặc mở thẳng bản đồ Planner.
               </p>
               <div className="hp-cta-actions">
