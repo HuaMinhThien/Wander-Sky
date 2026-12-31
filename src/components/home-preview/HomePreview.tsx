@@ -18,6 +18,7 @@ import {
   rankAndDedupePlaces,
 } from "@/components/home-preview/placeUtils";
 import { searchLocations } from "@/services/weatherApi";
+import { getWaypointArrivalTransition } from "@/components/home-preview/waypointArrival";
 import type { PlaceSearchResult, TransportMode } from "@/types/trip";
 import { TRANSPORT_LABELS } from "@/utils/tripGeometry";
 
@@ -204,50 +205,271 @@ function TransportIcon({ mode }: { mode: TransportMode }) {
   );
 }
 
-interface RouteLegConnectorProps {
-  direction: "center-to-left" | "left-to-right" | "right-to-left" | "right-to-center";
+type RouteLegVariant =
+  | "sweep-left"
+  | "step-right"
+  | "chamfer-left"
+  | "wave-right"
+  | "hook-center";
+
+interface RouteLegSpec {
+  variant: RouteLegVariant;
   markerSide: "left" | "right" | "center";
+  startColor: string;
+  endColor: string;
+  glowColor: string;
+  haloColor: string;
+  checkColor: string;
+  desktop: {
+    height: number;
+    viewBox: string;
+    pathD: string;
+    endX: number;
+    endY: number;
+  };
+  mobile: {
+    height: number;
+    viewBox: string;
+    pathD: string;
+    endX: number;
+    endY: number;
+  };
+}
+
+const ROUTE_LEG_SPECS: Record<RouteLegVariant, RouteLegSpec> = {
+  "sweep-left": {
+    variant: "sweep-left",
+    markerSide: "left",
+    startColor: "#7dd3fc",
+    endColor: "#38bdf8",
+    glowColor: "rgba(56, 189, 248, 0.62)",
+    haloColor: "rgba(56, 189, 248, 0.24)",
+    checkColor: "#051c30",
+    desktop: {
+      height: 124,
+      viewBox: "0 0 1200 124",
+      pathD: "M 600 0 C 600 40, 412 18, 254 54 C 178 71, 132 72, 132 98",
+      endX: 132,
+      endY: 98,
+    },
+    mobile: {
+      height: 76,
+      viewBox: "0 0 360 76",
+      pathD: "M 180 0 C 180 28, 96 14, 48 34 C 30 41, 24 44, 24 54",
+      endX: 24,
+      endY: 54,
+    },
+  },
+  "step-right": {
+    variant: "step-right",
+    markerSide: "right",
+    startColor: "#38bdf8",
+    endColor: "#818cf8",
+    glowColor: "rgba(129, 140, 248, 0.62)",
+    haloColor: "rgba(129, 140, 248, 0.24)",
+    checkColor: "#0c1030",
+    desktop: {
+      height: 152,
+      viewBox: "0 0 1200 152",
+      pathD:
+        "M 132 0 L 132 16 Q 132 40, 156 40 L 496 40 C 562 40, 594 88, 660 88 L 1038 88 Q 1068 88, 1068 114 L 1068 126",
+      endX: 1068,
+      endY: 126,
+    },
+    mobile: {
+      height: 94,
+      viewBox: "0 0 360 94",
+      pathD:
+        "M 24 0 L 24 14 Q 24 26, 36 26 L 148 26 C 174 26, 188 46, 214 46 L 322 46 Q 336 46, 336 58 L 336 70",
+      endX: 336,
+      endY: 70,
+    },
+  },
+  "chamfer-left": {
+    variant: "chamfer-left",
+    markerSide: "left",
+    startColor: "#818cf8",
+    endColor: "#fbbf24",
+    glowColor: "rgba(251, 191, 36, 0.58)",
+    haloColor: "rgba(251, 191, 36, 0.24)",
+    checkColor: "#2e1902",
+    desktop: {
+      height: 140,
+      viewBox: "0 0 1200 140",
+      pathD:
+        "M 1068 0 L 1068 16 Q 1068 30, 1054 32 L 332 84 Q 302 86, 272 86 L 154 86 Q 132 86, 132 104 L 132 114",
+      endX: 132,
+      endY: 114,
+    },
+    mobile: {
+      height: 90,
+      viewBox: "0 0 360 90",
+      pathD:
+        "M 336 0 L 336 12 Q 336 20, 326 22 L 92 44 Q 70 46, 52 46 L 34 46 Q 24 46, 24 56 L 24 68",
+      endX: 24,
+      endY: 68,
+    },
+  },
+  "wave-right": {
+    variant: "wave-right",
+    markerSide: "right",
+    startColor: "#fbbf24",
+    endColor: "#a78bfa",
+    glowColor: "rgba(167, 139, 250, 0.6)",
+    haloColor: "rgba(167, 139, 250, 0.24)",
+    checkColor: "#1b0c38",
+    desktop: {
+      height: 148,
+      viewBox: "0 0 1200 148",
+      pathD:
+        "M 132 0 C 132 76, 304 114, 470 72 C 636 30, 770 16, 916 58 C 1004 84, 1068 78, 1068 122",
+      endX: 1068,
+      endY: 122,
+    },
+    mobile: {
+      height: 96,
+      viewBox: "0 0 360 96",
+      pathD:
+        "M 24 0 C 24 44, 88 64, 148 40 C 208 16, 252 12, 296 38 C 324 54, 336 52, 336 72",
+      endX: 336,
+      endY: 72,
+    },
+  },
+  "hook-center": {
+    variant: "hook-center",
+    markerSide: "center",
+    startColor: "#a78bfa",
+    endColor: "#34d399",
+    glowColor: "rgba(52, 211, 153, 0.6)",
+    haloColor: "rgba(52, 211, 153, 0.24)",
+    checkColor: "#04241b",
+    desktop: {
+      height: 152,
+      viewBox: "0 0 1200 152",
+      pathD: "M 1068 0 C 1068 50, 960 58, 816 50 C 676 42, 600 42, 600 84 L 600 96",
+      endX: 600,
+      endY: 96,
+    },
+    mobile: {
+      height: 98,
+      viewBox: "0 0 360 98",
+      pathD: "M 336 0 C 336 28, 286 30, 238 26 C 198 22, 180 24, 180 40 L 180 46",
+      endX: 180,
+      endY: 46,
+    },
+  },
+};
+
+interface RouteLegConnectorProps {
+  variant: RouteLegVariant;
   code: string;
   label: string;
   gradId: string;
 }
 
-function RouteLegConnector({
-  direction,
-  markerSide,
-  code,
-  label,
-  gradId,
-}: RouteLegConnectorProps) {
-  const pathD =
-    direction === "center-to-left"
-      ? "M600 0 C 600 62, 132 34, 132 108"
-      : direction === "left-to-right"
-        ? "M132 0 C 132 68, 1068 38, 1068 108"
-        : direction === "right-to-left"
-          ? "M1068 0 C 1068 68, 132 38, 132 108"
-          : "M1068 0 C 1068 68, 600 38, 600 108";
+function RouteLegConnector({ variant, code, label, gradId }: RouteLegConnectorProps) {
+  const spec = ROUTE_LEG_SPECS[variant];
+  const { markerSide, desktop, mobile } = spec;
+  const gradIdMobile = `${gradId}-m`;
 
-  const endX = markerSide === "left" ? 132 : markerSide === "right" ? 1068 : 600;
+  const cssVars = {
+    ["--hp-leg-h" as string]: `${desktop.height}px`,
+    ["--hp-leg-mh" as string]: `${mobile.height}px`,
+    ["--hp-end-x" as string]: `${(desktop.endX / 1200) * 100}%`,
+    ["--hp-end-y" as string]: `${(desktop.endY / desktop.height) * 100}%`,
+    ["--hp-m-end-x" as string]: `${(mobile.endX / 360) * 100}%`,
+    ["--hp-m-end-y" as string]: `${(mobile.endY / mobile.height) * 100}%`,
+    ["--hp-leg-color" as string]: spec.endColor,
+    ["--hp-leg-glow" as string]: spec.glowColor,
+    ["--hp-leg-halo" as string]: spec.haloColor,
+    ["--hp-leg-check" as string]: spec.checkColor,
+  };
 
   return (
-    <div className={`hp-route-leg hp-leg-${markerSide}`} aria-hidden="true" data-hp-leg="">
-      <svg className="hp-leg-svg" viewBox="0 0 1200 112" preserveAspectRatio="none">
+    <div
+      className={`hp-route-leg hp-leg-${markerSide} hp-leg-${variant}`}
+      style={cssVars}
+      data-hp-leg=""
+      data-leg-variant={variant}
+      data-reached="false"
+      data-announced="false"
+    >
+      <svg
+        className="hp-leg-svg hp-leg-svg-desktop"
+        viewBox={desktop.viewBox}
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        focusable="false"
+      >
         <defs>
           <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#7dd3fc" stopOpacity="0.8" />
-            <stop offset="100%" stopColor="#83e3e2" stopOpacity="0.95" />
+            <stop offset="0%" stopColor={spec.startColor} stopOpacity="0.88" />
+            <stop offset="100%" stopColor={spec.endColor} stopOpacity="1" />
           </linearGradient>
         </defs>
-        <path className="hp-leg-track" d={pathD} />
-        <path className="hp-leg-active" pathLength="100" d={pathD} stroke={`url(#${gradId})`} />
-        <circle className="hp-leg-node" cx={endX} cy={104} r="5.5" />
+        <path className="hp-leg-track" d={desktop.pathD} />
+        <path
+          className="hp-leg-active"
+          pathLength="100"
+          d={desktop.pathD}
+          stroke={`url(#${gradId})`}
+        />
       </svg>
 
+      <svg
+        className="hp-leg-svg hp-leg-svg-mobile"
+        viewBox={mobile.viewBox}
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <defs>
+          <linearGradient id={gradIdMobile} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={spec.startColor} stopOpacity="0.88" />
+            <stop offset="100%" stopColor={spec.endColor} stopOpacity="1" />
+          </linearGradient>
+        </defs>
+        <path className="hp-leg-track" d={mobile.pathD} />
+        <path
+          className="hp-leg-active"
+          pathLength="100"
+          d={mobile.pathD}
+          stroke={`url(#${gradIdMobile})`}
+        />
+      </svg>
+
+      <span className="hp-waypoint-anchor" aria-hidden="true">
+        <span className="hp-waypoint-ring" />
+        <span className="hp-waypoint-dot">
+          <svg
+            className="hp-waypoint-check"
+            viewBox="0 0 12 12"
+            fill="none"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path
+              d="M2.5 6.2 4.9 8.6 9.5 3.6"
+              stroke="currentColor"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </span>
+      </span>
+
       <div className={`hp-leg-marker hp-marker-${markerSide}`}>
-        <span className="hp-leg-dot" />
         <span className="hp-leg-code">{code}</span>
-        <span className="hp-leg-label">{label}</span>
+        <span className="hp-leg-label" data-hp-leg-label="">{label}</span>
+        <span
+          className="hp-sr-only"
+          data-hp-leg-status=""
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+        </span>
       </div>
     </div>
   );
@@ -946,13 +1168,32 @@ export function HomePreview() {
     );
     const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+    const setLegReached = (leg: HTMLElement, reached: boolean, announceOnReach = true) => {
+      const next = reached ? "true" : "false";
+      const transition = getWaypointArrivalTransition(
+        leg.getAttribute("data-reached") === "true",
+        reached,
+        leg.getAttribute("data-announced") === "true",
+        leg.querySelector<HTMLElement>("[data-hp-leg-label]")?.textContent?.trim() ?? "",
+        announceOnReach
+      );
+      if (!transition.changed) return;
+      leg.classList.toggle("is-reached", reached);
+      leg.setAttribute("data-reached", next);
+      if (transition.shouldAnnounce) {
+        leg.setAttribute("data-announced", String(transition.hasAnnounced));
+        const statusEl = leg.querySelector<HTMLElement>("[data-hp-leg-status]");
+        if (statusEl) statusEl.textContent = transition.announcement;
+      }
+    };
+
     if (prefersReduced) {
       root.style.setProperty("--hp-hero-p", "0");
       root.style.setProperty("--hp-story-p", "0.5");
       root.style.setProperty("--hp-window-p", "0.5");
       legNodes.forEach((leg) => {
         leg.style.setProperty("--hp-leg-p", "1");
-        leg.classList.add("is-reached");
+        setLegReached(leg, true, false);
       });
       revealNodes.forEach((node) => node.classList.add("is-visible"));
       return;
@@ -1000,10 +1241,10 @@ export function HomePreview() {
       legNodes.forEach((leg) => {
         const rect = leg.getBoundingClientRect();
         const start = vh * 0.94;
-        const end = vh * 0.58;
+        const end = vh * 0.56;
         const p = Math.max(0, Math.min(1, (start - rect.top) / Math.max(1, start - end)));
         leg.style.setProperty("--hp-leg-p", p.toFixed(4));
-        leg.classList.toggle("is-reached", p >= 0.88);
+        setLegReached(leg, p >= 0.95);
       });
 
       // Sticky story step progression
@@ -1624,11 +1865,10 @@ export function HomePreview() {
         </div>
       </section>
 
-      {/* ROUTE CONNECTOR 01 — LEFT */}
+      {/* ROUTE CONNECTOR 01 — SWEEP LEFT */}
       <div className="hp-container" inert={isMobileModal}>
         <RouteLegConnector
-          direction="center-to-left"
-          markerSide="left"
+          variant="sweep-left"
           code="01"
           label="Cảm hứng lộ trình"
           gradId="hp-leg-grad-1"
@@ -1703,11 +1943,10 @@ export function HomePreview() {
         </div>
       </section>
 
-      {/* ROUTE CONNECTOR 02 — RIGHT */}
+      {/* ROUTE CONNECTOR 02 — STEP RIGHT */}
       <div className="hp-container" inert={isMobileModal}>
         <RouteLegConnector
-          direction="left-to-right"
-          markerSide="right"
+          variant="step-right"
           code="02"
           label="Thời tiết theo điểm dừng"
           gradId="hp-leg-grad-2"
@@ -1837,11 +2076,10 @@ export function HomePreview() {
         </div>
       </section>
 
-      {/* ROUTE CONNECTOR 03 — LEFT */}
+      {/* ROUTE CONNECTOR 03 — CHAMFER LEFT */}
       <div className="hp-container" inert={isMobileModal}>
         <RouteLegConnector
-          direction="right-to-left"
-          markerSide="left"
+          variant="chamfer-left"
           code="03"
           label="Góc nhìn thời tiết dọc tuyến"
           gradId="hp-leg-grad-3"
@@ -1937,11 +2175,10 @@ export function HomePreview() {
         </div>
       </section>
 
-      {/* ROUTE CONNECTOR 04 — RIGHT */}
+      {/* ROUTE CONNECTOR 04 — WAVE RIGHT */}
       <div className="hp-container" inert={isMobileModal}>
         <RouteLegConnector
-          direction="left-to-right"
-          markerSide="right"
+          variant="wave-right"
           code="04"
           label="Mở rộng trải nghiệm"
           gradId="hp-leg-grad-4"
@@ -2028,11 +2265,10 @@ export function HomePreview() {
         </div>
       </section>
 
-      {/* ROUTE CONNECTOR 05 — CENTER */}
+      {/* ROUTE CONNECTOR 05 — HOOK CENTER */}
       <div className="hp-container" inert={isMobileModal}>
         <RouteLegConnector
-          direction="right-to-center"
-          markerSide="center"
+          variant="hook-center"
           code="05"
           label="Lên đường"
           gradId="hp-leg-grad-5"

@@ -6,7 +6,50 @@ import {
   formatPlaceSubtitle,
   rankAndDedupePlaces,
 } from "../src/components/home-preview/placeUtils.ts";
+import { getWaypointArrivalTransition } from "../src/components/home-preview/waypointArrival.ts";
 import type { PlaceSearchResult } from "../src/types/trip.ts";
+
+test("waypoint arrival announces once when a leg first becomes reached", () => {
+  const beforeArrival = getWaypointArrivalTransition(false, false, false, "Đà Lạt");
+  assert.deepEqual(beforeArrival, {
+    changed: false,
+    shouldAnnounce: false,
+    hasAnnounced: false,
+    announcement: null,
+  });
+
+  const arrival = getWaypointArrivalTransition(false, true, beforeArrival.hasAnnounced, "Đà Lạt");
+  assert.deepEqual(arrival, {
+    changed: true,
+    shouldAnnounce: true,
+    hasAnnounced: true,
+    announcement: "Đã đến điểm dừng: Đà Lạt",
+  });
+
+  const unchangedReached = getWaypointArrivalTransition(true, true, arrival.hasAnnounced, "Đà Lạt");
+  assert.deepEqual(unchangedReached, {
+    changed: false,
+    shouldAnnounce: false,
+    hasAnnounced: true,
+    announcement: null,
+  });
+
+  const scrolledBack = getWaypointArrivalTransition(true, false, unchangedReached.hasAnnounced, "Đà Lạt");
+  assert.deepEqual(scrolledBack, {
+    changed: true,
+    shouldAnnounce: false,
+    hasAnnounced: true,
+    announcement: null,
+  });
+
+  const reachedAgain = getWaypointArrivalTransition(false, true, scrolledBack.hasAnnounced, "Đà Lạt");
+  assert.deepEqual(reachedAgain, {
+    changed: true,
+    shouldAnnounce: false,
+    hasAnnounced: true,
+    announcement: null,
+  });
+});
 
 test("rankAndDedupePlaces prioritizes city matches and collapses duplicate expressway noise", () => {
   const noisy: PlaceSearchResult[] = [
@@ -125,10 +168,41 @@ test("home-preview uses existing web assets, alternating route markers, and redu
   assert.ok(routeBlock.includes("/img-thumbnail/tab2.png"));
   assert.ok(routeBlock.includes("/img-thumbnail/tab3.png"));
 
-  // Alternating left/right route markers
-  assert.match(tsx, /markerSide="left"/);
-  assert.match(tsx, /markerSide="right"/);
-  assert.match(tsx, /markerSide="center"/);
+  // Alternating left/right/center route markers
+  assert.match(tsx, /markerSide:\s*"left"/);
+  assert.match(tsx, /markerSide:\s*"right"/);
+  assert.match(tsx, /markerSide:\s*"center"/);
+
+  // Distinct route leg variants, geometries, colors, and progress-gated waypoint dots
+  const specsBlock = tsx.match(/const ROUTE_LEG_SPECS[\s\S]*?\n\};/)?.[0] ?? "";
+  assert.ok(specsBlock.length > 0, "ROUTE_LEG_SPECS should be defined");
+  const variants = ["sweep-left", "step-right", "chamfer-left", "wave-right", "hook-center"];
+  for (const variant of variants) {
+    assert.ok(specsBlock.includes(`"${variant}"`), `missing route leg variant ${variant}`);
+    assert.ok(tsx.includes(`variant="${variant}"`), `missing RouteLegConnector usage for ${variant}`);
+  }
+  const pathMatches = Array.from(specsBlock.matchAll(/pathD:\s*(?:\r?\n\s*)?"([^"]+)"/g)).map(
+    (m) => m[1]
+  );
+  assert.equal(pathMatches.length, 10, "expected 5 desktop + 5 mobile route path strings");
+  assert.equal(new Set(pathMatches).size, 10, "every route leg path must be distinct");
+
+  const endColors = Array.from(specsBlock.matchAll(/endColor:\s*"([^"]+)"/g)).map((m) => m[1]);
+  assert.equal(endColors.length, 5, "expected 5 arrival stop colors");
+  assert.equal(new Set(endColors).size, 5, "each stop waypoint should have its own color");
+
+  // Non-color-only arrival cue (checkmark icon + screen-reader status) and late arrival trigger
+  assert.match(tsx, /className="hp-waypoint-check"/);
+  assert.match(tsx, /data-hp-leg-status=""/);
+  assert.match(tsx, /data-hp-leg-status=""[\s\S]*?role="status"[\s\S]*?aria-live="polite"/);
+  assert.match(tsx, /data-hp-leg-label=""/);
+  assert.match(tsx, /getWaypointArrivalTransition\(/);
+  assert.match(tsx, /statusEl\.textContent = transition\.announcement/);
+  assert.match(tsx, /setLegReached\(leg,\s*p >= 0\.95\)/);
+  assert.match(css, /\.hp-leg-svg-mobile/);
+  assert.match(css, /\.hp-waypoint-dot/);
+  assert.match(css, /\.hp-route-leg\.is-reached \.hp-waypoint-check/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.hp-waypoint-dot/);
 
   // Location picker excludes boxy inner outline and styles :focus-within on shell
   assert.match(css, /\.hp-input-shell input\.hp-place-input:focus-visible/);
