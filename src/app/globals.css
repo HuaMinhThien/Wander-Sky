@@ -127,6 +127,18 @@ header {
     box-shadow: 0 4px 16px rgba(68, 85, 218, 0.55);
 }
 
+.header-nav-preview small {
+    margin-left: 2px;
+    padding: 2px 5px;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    font-size: 8px;
+    line-height: 1.2;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    opacity: 0.8;
+}
+
 .header-right {
     justify-self: end;
     display: flex;
@@ -1281,7 +1293,7 @@ button.sec2-daily-box:focus-visible {
         order: 3;
         width: 100%;
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 
     main {
@@ -1307,9 +1319,9 @@ button.sec2-daily-box:focus-visible {
     }
 
     .header-nav-tab {
-        padding: 7px 6px;
-        font-size: 12px;
-        gap: 5px;
+        padding: 7px 4px;
+        font-size: 11px;
+        gap: 3px;
         border-radius: 10px;
         min-width: 0;
     }
