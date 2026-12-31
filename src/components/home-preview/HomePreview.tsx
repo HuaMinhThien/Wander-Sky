@@ -441,6 +441,7 @@ export function HomePreview() {
   const [mode, setMode] = useState<TransportMode>("car");
   const [notice, setNotice] = useState("");
   const [activeStoryStep, setActiveStoryStep] = useState(0);
+  const [isMobileSheet, setIsMobileSheet] = useState(false);
 
   const [indicatorStyle, setIndicatorStyle] = useState<{
     x: number;
@@ -464,14 +465,28 @@ export function HomePreview() {
     time: null,
     transport: null,
   });
+  const dialogRef = useRef<HTMLDivElement>(null);
   const popoverInnerRef = useRef<HTMLDivElement>(null);
+  const popoverCloseRef = useRef<HTMLButtonElement>(null);
   const storyRef = useRef<HTMLElement>(null);
+  const storyTabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const closeTimerRef = useRef<number | null>(null);
   const lastActiveRef = useRef<Segment | null>(null);
+  const restoreFocusElRef = useRef<HTMLElement | null>(null);
+  const pendingRestoreFocusRef = useRef<HTMLElement | null>(null);
 
   const popoverId = useId();
   const originInputId = useId();
   const destInputId = useId();
+  const storyIdPrefix = useId();
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 760px)");
+    const sync = () => setIsMobileSheet(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   const selectSegment = useCallback(
     (next: Segment | null, options?: { restoreFocus?: boolean }) => {
@@ -483,15 +498,25 @@ export function HomePreview() {
 
       if (next === null) {
         const previous = lastActiveRef.current;
+        const restoreTarget = restoreFocusElRef.current ?? (previous ? segRefs.current[previous] : null);
+        restoreFocusElRef.current = null;
         setActive(null);
         setPopoverOpen(false);
         closeTimerRef.current = window.setTimeout(() => {
           setMountedPopover(null);
         }, 230);
-        if (options?.restoreFocus && previous) {
-          segRefs.current[previous]?.focus();
+        if (options?.restoreFocus && restoreTarget) {
+          pendingRestoreFocusRef.current = restoreTarget;
         }
         return;
+      }
+
+      if (!active) {
+        restoreFocusElRef.current =
+          document.activeElement instanceof HTMLElement &&
+          document.activeElement !== document.body
+            ? document.activeElement
+            : segRefs.current[next];
       }
 
       if (active && active !== next) {
@@ -591,7 +616,7 @@ export function HomePreview() {
   useEffect(() => {
     const handleOutside = (event: MouseEvent) => {
       if (searchWrapRef.current && !searchWrapRef.current.contains(event.target as Node)) {
-        selectSegment(null);
+        selectSegment(null, { restoreFocus: isMobileSheet });
       }
     };
     const handleKey = (event: KeyboardEvent) => {
@@ -606,7 +631,96 @@ export function HomePreview() {
       document.removeEventListener("mousedown", handleOutside);
       document.removeEventListener("keydown", handleKey);
     };
-  }, [active, selectSegment]);
+  }, [active, isMobileSheet, selectSegment]);
+
+  // Mobile modal sheet focus entry, focus trap, and body scroll lock
+  useEffect(() => {
+    if (!isMobileSheet || !active) return;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const getFocusable = (): HTMLElement[] => {
+      const dialog = dialogRef.current;
+      if (!dialog) return [];
+      const selector = [
+        "button:not([disabled])",
+        "a[href]",
+        "input:not([disabled])",
+        "select:not([disabled])",
+        "textarea:not([disabled])",
+        '[tabindex]:not([tabindex="-1"])',
+      ].join(",");
+      return Array.from(dialog.querySelectorAll<HTMLElement>(selector)).filter(
+        (el) =>
+          el.getAttribute("aria-hidden") !== "true" &&
+          el.tabIndex >= 0 &&
+          !el.closest("[inert]") &&
+          el.getClientRects().length > 0 &&
+          window.getComputedStyle(el).visibility !== "hidden"
+      );
+    };
+
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.contains(document.activeElement)) {
+      (popoverCloseRef.current ?? getFocusable()[0] ?? dialog).focus({
+        preventScroll: true,
+      });
+    }
+
+    const handleTrapKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Tab") return;
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const items = getFocusable();
+      if (items.length === 0) {
+        event.preventDefault();
+        dialog.focus({ preventScroll: true });
+        return;
+      }
+      const first = items[0]!;
+      const last = items[items.length - 1]!;
+      const current = document.activeElement as HTMLElement | null;
+
+      if (event.shiftKey) {
+        if (!current || current === dialog || current === first || !dialog.contains(current)) {
+          event.preventDefault();
+          last.focus({ preventScroll: true });
+        }
+      } else if (!current || current === last || !dialog.contains(current)) {
+        event.preventDefault();
+        first.focus({ preventScroll: true });
+      }
+    };
+
+    const handleFocusIn = (event: FocusEvent) => {
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      if (event.target instanceof Node && !dialog.contains(event.target)) {
+        (popoverCloseRef.current ?? getFocusable()[0] ?? dialog).focus({
+          preventScroll: true,
+        });
+      }
+    };
+
+    document.addEventListener("keydown", handleTrapKeyDown, true);
+    document.addEventListener("focusin", handleFocusIn);
+    return () => {
+      document.removeEventListener("keydown", handleTrapKeyDown, true);
+      document.removeEventListener("focusin", handleFocusIn);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [active, isMobileSheet, mountedPopover]);
+
+  // Restore focus after close commits so sibling inert and focusin traps are cleared first
+  useEffect(() => {
+    if (active || !pendingRestoreFocusRef.current) return;
+    const target = pendingRestoreFocusRef.current;
+    pendingRestoreFocusRef.current = null;
+    if (target.isConnected) {
+      target.focus({ preventScroll: true });
+    }
+  }, [active]);
 
   // Cleanup close timer
   useEffect(() => {
@@ -721,6 +835,24 @@ export function HomePreview() {
     }
   };
 
+  const handleStoryTabKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, idx: number) => {
+    let nextIdx = idx;
+    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+      nextIdx = (idx + 1) % STORY_STEPS.length;
+    } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+      nextIdx = (idx - 1 + STORY_STEPS.length) % STORY_STEPS.length;
+    } else if (event.key === "Home") {
+      nextIdx = 0;
+    } else if (event.key === "End") {
+      nextIdx = STORY_STEPS.length - 1;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    setActiveStoryStep(nextIdx);
+    storyTabRefs.current[nextIdx]?.focus();
+  };
+
   const swapLocations = () => {
     const prevFrom = from;
     const prevOrigin = origin;
@@ -764,6 +896,7 @@ export function HomePreview() {
   };
 
   const activeStepData = STORY_STEPS[activeStoryStep] ?? STORY_STEPS[0];
+  const isMobileModal = isMobileSheet && Boolean(active);
 
   return (
     <main className="home-preview" ref={rootRef}>
@@ -790,7 +923,7 @@ export function HomePreview() {
       </div>
 
       {/* Preview status banner */}
-      <div className="hp-ribbon">
+      <div className="hp-ribbon" inert={isMobileModal}>
         <div className="hp-ribbon-inner">
           <div className="hp-ribbon-left">
             <span className="hp-ribbon-tag">BẢN XEM TRƯỚC</span>
@@ -804,7 +937,7 @@ export function HomePreview() {
       </div>
 
       {/* Sticky preview header */}
-      <header className="hp-header">
+      <header className="hp-header" inert={isMobileModal}>
         <div className="hp-header-inner">
           <Link className="hp-brand" href="/" aria-label="Wander Sky">
             <BrandMark size={28} />
@@ -843,7 +976,7 @@ export function HomePreview() {
         </div>
 
         <div className="hp-container hp-hero-inner">
-          <div className="hp-hero-copy">
+          <div className="hp-hero-copy" inert={isMobileModal}>
             <span className="hp-eyebrow">
               <span className="hp-eyebrow-dot" aria-hidden="true" />
               ĐI ĐÂU CŨNG CÓ DỰ BÁO ĐỒNG HÀNH
@@ -866,6 +999,7 @@ export function HomePreview() {
               ref={pillRef}
               role="group"
               aria-label="Thông tin tìm lộ trình"
+              inert={isMobileModal}
             >
               {/* Sliding highlight indicator */}
               <div
@@ -971,7 +1105,7 @@ export function HomePreview() {
               <div
                 className={`hp-scrim${popoverOpen ? " is-open" : ""}`}
                 aria-hidden="true"
-                onClick={() => selectSegment(null)}
+                onClick={() => selectSegment(null, { restoreFocus: true })}
               />
             )}
 
@@ -979,7 +1113,10 @@ export function HomePreview() {
             {mountedPopover && (
               <div
                 id={popoverId}
+                ref={dialogRef}
                 role="dialog"
+                tabIndex={-1}
+                aria-modal={isMobileModal ? "true" : undefined}
                 aria-label={
                   mountedPopover === "places"
                     ? "Chọn điểm đi và điểm đến"
@@ -1002,6 +1139,7 @@ export function HomePreview() {
                 >
                   <button
                     type="button"
+                    ref={popoverCloseRef}
                     className="hp-close"
                     aria-label="Đóng bảng chọn"
                     onClick={() => selectSegment(null, { restoreFocus: true })}
@@ -1207,7 +1345,11 @@ export function HomePreview() {
           </div>
 
           {/* Balanced Hero Product Showcase (existing real asset tab2.png + weather icons) */}
-          <div className="hp-hero-showcase" aria-label="Xem trước giao diện lập lộ trình Wander Sky">
+          <div
+            className="hp-hero-showcase"
+            aria-label="Xem trước giao diện lập lộ trình Wander Sky"
+            inert={isMobileModal}
+          >
             <div className="hp-browser-frame">
               <div className="hp-browser-bar" aria-hidden="true">
                 <span className="hp-dots">
@@ -1245,7 +1387,7 @@ export function HomePreview() {
             </div>
           </div>
 
-          <a className="hp-scroll-cue" href="#journeys">
+          <a className="hp-scroll-cue" href="#journeys" inert={isMobileModal}>
             <span className="hp-mouse" aria-hidden="true" />
             Cuộn để khám phá hành trình
           </a>
@@ -1253,7 +1395,7 @@ export function HomePreview() {
       </section>
 
       {/* SECTION 1: JOURNEY INSPIRATIONS */}
-      <section className="hp-section" id="journeys">
+      <section className="hp-section" id="journeys" inert={isMobileModal}>
         <div className="hp-container">
           <div className="hp-section-node" aria-hidden="true" />
           <div className="hp-section-head" data-hp-reveal="">
@@ -1313,7 +1455,7 @@ export function HomePreview() {
       </section>
 
       {/* SECTION 2: STICKY SCROLL STORY */}
-      <section className="hp-section hp-story-section" id="story" ref={storyRef}>
+      <section className="hp-section hp-story-section" id="story" ref={storyRef} inert={isMobileModal}>
         <div className="hp-container">
           <div className="hp-section-node" aria-hidden="true" />
           <div className="hp-story-grid">
@@ -1327,15 +1469,27 @@ export function HomePreview() {
                 </p>
               </div>
 
-              <div className="hp-step-list" role="tablist" aria-label="Các bước lập lộ trình">
+              <div
+                className="hp-step-list"
+                role="tablist"
+                aria-label="Các bước lập lộ trình"
+                aria-orientation="vertical"
+              >
                 {STORY_STEPS.map((step, idx) => (
                   <button
                     type="button"
+                    id={`${storyIdPrefix}-tab-${idx}`}
+                    ref={(el) => {
+                      storyTabRefs.current[idx] = el;
+                    }}
                     role="tab"
                     aria-selected={activeStoryStep === idx}
+                    aria-controls={`${storyIdPrefix}-panel-${idx}`}
+                    tabIndex={activeStoryStep === idx ? 0 : -1}
                     key={step.id}
                     className={`hp-step-card${activeStoryStep === idx ? " is-active" : ""}`}
                     onClick={() => setActiveStoryStep(idx)}
+                    onKeyDown={(e) => handleStoryTabKeyDown(e, idx)}
                   >
                     <span className="hp-step-num">{step.id}</span>
                     <span className="hp-step-text">
@@ -1366,12 +1520,22 @@ export function HomePreview() {
 
                   <div className="hp-story-media">
                     {STORY_STEPS.map((step, idx) => (
-                      <img
+                      <div
                         key={step.id}
-                        src={step.image}
-                        alt={step.imageAlt}
-                        className={`hp-story-img${activeStoryStep === idx ? " is-active" : ""}`}
-                      />
+                        id={`${storyIdPrefix}-panel-${idx}`}
+                        role="tabpanel"
+                        aria-labelledby={`${storyIdPrefix}-tab-${idx}`}
+                        aria-hidden={activeStoryStep !== idx}
+                        hidden={activeStoryStep !== idx}
+                        tabIndex={activeStoryStep === idx ? 0 : -1}
+                        className={`hp-story-panel${activeStoryStep === idx ? " is-active" : ""}`}
+                      >
+                        <img
+                          src={step.image}
+                          alt={step.imageAlt}
+                          className="hp-story-img"
+                        />
+                      </div>
                     ))}
 
                     <div
@@ -1406,7 +1570,7 @@ export function HomePreview() {
       </section>
 
       {/* SECTION 3: EXPLORE & QUICK WEATHER (Symmetric 2-column Bento) */}
-      <section className="hp-section" id="explore">
+      <section className="hp-section" id="explore" inert={isMobileModal}>
         <div className="hp-container">
           <div className="hp-section-node" aria-hidden="true" />
           <div className="hp-section-head hp-center-head" data-hp-reveal="">
@@ -1481,7 +1645,7 @@ export function HomePreview() {
       </section>
 
       {/* SECTION 4: CLOSING CTA */}
-      <section className="hp-cta-section" id="cta">
+      <section className="hp-cta-section" id="cta" inert={isMobileModal}>
         <div className="hp-container">
           <div className="hp-cta-card" data-hp-reveal="">
             <img
@@ -1517,7 +1681,7 @@ export function HomePreview() {
       </section>
 
       {/* FOOTER */}
-      <footer className="hp-footer">
+      <footer className="hp-footer" inert={isMobileModal}>
         <div className="hp-container hp-footer-inner">
           <Link href="/" className="hp-brand">
             <BrandMark size={22} />

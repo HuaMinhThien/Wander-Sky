@@ -1614,21 +1614,39 @@ main.home-preview[data-hp-ready="true"] [data-hp-reveal].is-visible {
   background: #0b112c;
 }
 
-.hp-story-img {
+.hp-story-panel {
   position: absolute;
   inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(1.04);
+  transition:
+    opacity 0.42s var(--hp-ease),
+    transform 0.52s var(--hp-ease),
+    visibility 0.42s var(--hp-ease);
+}
+
+.hp-story-panel[hidden] {
+  display: block;
+}
+
+.hp-story-panel.is-active {
+  opacity: 1;
+  visibility: visible;
+  transform: scale(1);
+}
+
+.hp-story-panel:focus-visible {
+  outline: 2px solid var(--hp-cyan);
+  outline-offset: -2px;
+}
+
+.hp-story-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: top center;
-  opacity: 0;
-  transform: scale(1.04);
-  transition: opacity 0.42s var(--hp-ease), transform 0.52s var(--hp-ease);
-}
-
-.hp-story-img.is-active {
-  opacity: 1;
-  transform: scale(1);
+  display: block;
 }
 
 .hp-story-overlay {
