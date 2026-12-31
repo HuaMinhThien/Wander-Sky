@@ -1174,6 +1174,7 @@ export function HomePreview() {
         leg.getAttribute("data-reached") === "true",
         reached,
         leg.getAttribute("data-announced") === "true",
+        leg.querySelector<HTMLElement>("[data-hp-leg-label]")?.textContent?.trim() ?? "",
         announceOnReach
       );
       if (!transition.changed) return;
@@ -1182,8 +1183,7 @@ export function HomePreview() {
       if (transition.shouldAnnounce) {
         leg.setAttribute("data-announced", String(transition.hasAnnounced));
         const statusEl = leg.querySelector<HTMLElement>("[data-hp-leg-status]");
-        const label = leg.querySelector<HTMLElement>("[data-hp-leg-label]")?.textContent?.trim();
-        if (statusEl) statusEl.textContent = label ? `Đã đến điểm dừng: ${label}` : "Đã đến điểm dừng";
+        if (statusEl) statusEl.textContent = transition.announcement;
       }
     };
 
