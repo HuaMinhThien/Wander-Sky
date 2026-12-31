@@ -1,94 +1,1536 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { AuthButton } from "@/components/AuthButton";
 import { searchLocations } from "@/services/weatherApi";
 import type { PlaceSearchResult, TransportMode } from "@/types/trip";
 import { TRANSPORT_LABELS } from "@/utils/tripGeometry";
 
 type Segment = "places" | "time" | "transport";
-const modes: TransportMode[] = ["car", "motorbike", "bike", "walk"];
-const routes = [
-  { title: "Một ngày trốn phố", from: "Hà Nội", to: "Tam Đảo", tag: "Đồi núi · cuối tuần", icon: "↗" },
-  { title: "Theo gió ra biển", from: "Đà Nẵng", to: "Hội An", tag: "Ven biển · thư thả", icon: "⌁" },
-  { title: "Cà phê cao nguyên", from: "Đà Lạt", to: "Cầu Đất", tag: "Cung đường xanh", icon: "☼" },
-];
 
-function PlaceInput({ label, value, onChange, onPick }: { label: string; value: string; onChange: (v: string) => void; onPick: (p: PlaceSearchResult) => void }) {
+const SEGMENT_ORDER: readonly Segment[] = ["places", "time", "transport"];
+const MODES: readonly TransportMode[] = ["car", "motorbike", "bike", "walk"];
+const TIME_PRESETS = ["05:30", "06:30", "08:00", "10:00", "14:00", "17:30"] as const;
+const QUICK_CITIES = ["Hà Nội", "TP. Hồ Chí Minh", "Đà Nẵng", "Đà Lạt"] as const;
+const WEEKDAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"] as const;
+
+const ROUTE_INSPIRATIONS = [
+  {
+    id: "tam-dao",
+    title: "Một ngày trốn phố",
+    from: "Hà Nội",
+    to: "Tam Đảo",
+    tag: "Cuối tuần · Đồi núi",
+    summary: "Đường đèo thoáng, tiện so sánh nhiệt độ trước khi lên đỉnh.",
+    image: "/img-thumbnail/tab2.png",
+    imageAlt: "Giao diện bản đồ lập lộ trình Wander Sky",
+    weatherIcon: "/images/icon-partly-cloudy.webp",
+    weatherLabel: "Xem mây & gió",
+    accent: "mountain",
+  },
+  {
+    id: "hai-van",
+    title: "Theo gió qua đèo ra biển",
+    from: "Đà Nẵng",
+    to: "Hội An",
+    tag: "Road trip · Ven biển",
+    summary: "Gom các điểm dừng ven biển để canh khung giờ nắng dịu hơn.",
+    image: "/img-thumbnail/tab3.png",
+    imageAlt: "Giao diện khám phá lộ trình cộng đồng Wander Sky",
+    weatherIcon: "/images/icon-sunny.webp",
+    weatherLabel: "Canh giờ nắng",
+    accent: "coast",
+  },
+  {
+    id: "cau-dat",
+    title: "Cà phê cao nguyên",
+    from: "Đà Lạt",
+    to: "Cầu Đất",
+    tag: "Hẹn hò & Chill",
+    summary: "Chọn quán trong nhà hoặc ngoài trời tùy xác suất mưa theo giờ.",
+    image: "/images/bg-today-large.svg",
+    imageAlt: "Nền bầu trời mây Wander Sky",
+    weatherIcon: "/images/icon-overcast.webp",
+    weatherLabel: "Theo dõi mưa",
+    accent: "highland",
+  },
+] as const;
+
+const STORY_STEPS = [
+  {
+    id: "01",
+    title: "Chọn tuyến đường và thứ tự điểm dừng",
+    desc: "Khởi tạo từ thanh tìm kiếm phía trên hoặc mở trực tiếp bản đồ OpenStreetMap trong Planner.",
+    previewTag: "BƯỚC 01 · PLANNER",
+    image: "/img-thumbnail/tab2.png",
+    imageAlt: "Màn hình lập lộ trình Wander Sky trên bản đồ",
+  },
+  {
+    id: "02",
+    title: "Xem dự báo gắn theo giờ đến ước tính",
+    desc: "Mỗi chặng hiển thị điều kiện dự kiến dựa trên thời gian di chuyển ước tính để bạn chủ động.",
+    previewTag: "BƯỚC 02 · THỜI TIẾT THEO ETA",
+    image: "/img-thumbnail/tab2.png",
+    imageAlt: "Minh họa lộ trình và thời tiết tại từng điểm dừng",
+  },
+  {
+    id: "03",
+    title: "Đối chiếu dự báo và điều chỉnh giờ đi",
+    desc: "Kết hợp trang thời tiết 24 giờ và 7 ngày để dời lịch trình sang khung giờ dễ chịu hơn.",
+    previewTag: "BƯỚC 03 · ĐIỀU CHỈNH",
+    image: "/img-thumbnail/tab1.png",
+    imageAlt: "Màn hình dự báo thời tiết Wander Sky",
+  },
+] as const;
+
+const COMMUNITY_TOPICS = [
+  { label: "Road trip", desc: "Cung đường dài nhiều điểm dừng" },
+  { label: "Cuối tuần", desc: "Lịch trình gọn trong 1–2 ngày" },
+  { label: "Hẹn hò & Chill", desc: "Quán cà phê và điểm ngắm cảnh" },
+  { label: "Tránh mưa", desc: "Ưu tiên điểm dừng trong nhà" },
+] as const;
+
+function toIsoDate(year: number, monthIndex: number, day: number): string {
+  const m = String(monthIndex + 1).padStart(2, "0");
+  const d = String(day).padStart(2, "0");
+  return `${year}-${m}-${d}`;
+}
+
+function getTodayIso(): string {
+  const now = new Date();
+  return toIsoDate(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+function formatDisplayDateVi(iso: string): string {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "Chọn ngày";
+  const [y, m, d] = iso.split("-").map(Number);
+  if (!y || !m || !d) return "Chọn ngày";
+  return `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}`;
+}
+
+const BRAND_SUN_PATHS = (
+  <>
+    <path fill="#FF820A" d="M25.093 1.054 21.16 0l-3.315 12.37-2.992-11.168-3.933 1.054 3.233 12.066L6.1 6.269l-2.88 2.88 8.834 8.832-11-2.947L0 18.967l12.019 3.22a8.144 8.144 0 1 1 15.869-.011l10.922 2.926 1.054-3.933-12.066-3.233 11-2.947-1.054-3.934-12.066 3.234 8.053-8.053-2.88-2.88-8.71 8.711 2.952-11.013Z" />
+    <path fill="#FF820A" d="M27.877 22.221a8.127 8.127 0 0 1-2.026 3.733l7.913 7.913 2.88-2.88-8.767-8.766ZM25.771 26.037a8.137 8.137 0 0 1-3.639 2.151l2.88 10.746 3.933-1.054-3.174-11.843ZM21.985 28.227a8.157 8.157 0 0 1-2.033.256c-.753 0-1.481-.102-2.173-.293l-2.881 10.756L18.83 40l3.154-11.773ZM17.64 28.15a8.142 8.142 0 0 1-3.574-2.183L6.133 33.9l2.88 2.88 8.628-8.63ZM14 25.897a8.125 8.125 0 0 1-1.976-3.686L1.066 25.147 2.12 29.08 14 25.897Z" />
+  </>
+);
+
+function BrandMark({ size = 28 }: { size?: number }) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} fill="none" viewBox="0 0 40 40" aria-hidden="true" className="hp-brand-logo">
+      {BRAND_SUN_PATHS}
+    </svg>
+  );
+}
+
+function TransportIcon({ mode }: { mode: TransportMode }) {
+  if (mode === "car") {
+    return (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M5 17h14M6 12l2-5h8l2 5M4 12h16v5H4z" />
+        <circle cx="7.5" cy="17" r="1.5" />
+        <circle cx="16.5" cy="17" r="1.5" />
+      </svg>
+    );
+  }
+  if (mode === "motorbike") {
+    return (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="5.5" cy="16.5" r="3" />
+        <circle cx="18.5" cy="16.5" r="3" />
+        <path d="M8.5 16.5h4l2-6h3.5M14.5 10.5l-2-3H9" />
+      </svg>
+    );
+  }
+  if (mode === "bike") {
+    return (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="5.5" cy="17" r="3.5" />
+        <circle cx="18.5" cy="17" r="3.5" />
+        <path d="M5.5 17 9 9h5l4.5 8M9 9l2.5 8M14 9l1.5-2.5H18" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="13" cy="5" r="2" />
+      <path d="M12 8l-2 5 4 3 1 5M10 13l-3 2-1 5M12 9l4 3" />
+    </svg>
+  );
+}
+
+interface PlaceInputProps {
+  id: string;
+  label: string;
+  placeholder: string;
+  value: string;
+  selected: boolean;
+  onFocusField: () => void;
+  onChange: (value: string) => void;
+  onPick: (place: PlaceSearchResult) => void;
+  onClear: () => void;
+}
+
+function PlaceInput({
+  id,
+  label,
+  placeholder,
+  value,
+  selected,
+  onFocusField,
+  onChange,
+  onPick,
+  onClear,
+}: PlaceInputProps) {
+  const listboxId = `${id}-listbox`;
   const [items, setItems] = useState<PlaceSearchResult[]>([]);
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [highlightIndex, setHighlightIndex] = useState(-1);
+
   useEffect(() => {
-    if (value.trim().length < 2) { setItems([]); return; }
+    const trimmed = value.trim();
+    if (selected || trimmed.length < 2) {
+      setItems([]);
+      setBusy(false);
+      setOpen(false);
+      setHighlightIndex(-1);
+      return;
+    }
+
     const abort = new AbortController();
     const timer = window.setTimeout(() => {
       setBusy(true);
-      void searchLocations(value.trim(), { signal: abort.signal }).then((places) => setItems(places.slice(0, 5))).catch(() => setItems([])).finally(() => { if (!abort.signal.aborted) setBusy(false); });
-    }, 250);
-    return () => { abort.abort(); window.clearTimeout(timer); };
+      setOpen(true);
+      void searchLocations(trimmed, { signal: abort.signal })
+        .then((places) => {
+          if (abort.signal.aborted) return;
+          setItems(places.slice(0, 5));
+          setHighlightIndex(places.length > 0 ? 0 : -1);
+        })
+        .catch(() => {
+          if (!abort.signal.aborted) {
+            setItems([]);
+            setHighlightIndex(-1);
+          }
+        })
+        .finally(() => {
+          if (!abort.signal.aborted) setBusy(false);
+        });
+    }, 240);
+
+    return () => {
+      abort.abort();
+      window.clearTimeout(timer);
+    };
+  }, [value, selected]);
+
+  const chooseItem = (item: PlaceSearchResult) => {
+    onChange(item.name);
+    onPick(item);
+    setItems([]);
+    setOpen(false);
+    setHighlightIndex(-1);
+  };
+
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (!open || items.length === 0) return;
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setHighlightIndex((prev) => (prev + 1) % items.length);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setHighlightIndex((prev) => (prev <= 0 ? items.length - 1 : prev - 1));
+    } else if (event.key === "Enter" && highlightIndex >= 0 && items[highlightIndex]) {
+      event.preventDefault();
+      chooseItem(items[highlightIndex]!);
+    }
+  };
+
+  return (
+    <div className="hp-place-field">
+      <label htmlFor={id} className="hp-field-label">
+        {label}
+        {selected && <span className="hp-field-badge">Đã chọn</span>}
+      </label>
+      <div className={`hp-input-shell${selected ? " is-selected" : ""}`}>
+        <input
+          id={id}
+          type="text"
+          value={value}
+          placeholder={placeholder}
+          autoComplete="off"
+          role="combobox"
+          aria-expanded={open && (items.length > 0 || busy)}
+          aria-controls={listboxId}
+          aria-autocomplete="list"
+          aria-activedescendant={
+            open && highlightIndex >= 0 ? `${id}-opt-${highlightIndex}` : undefined
+          }
+          onFocus={() => {
+            onFocusField();
+            if (items.length > 0 && !selected) setOpen(true);
+          }}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={handleKeyDown}
+        />
+        {value && (
+          <button
+            type="button"
+            className="hp-input-clear"
+            aria-label={`Xóa ${label.toLowerCase()}`}
+            onClick={() => {
+              onClear();
+              setItems([]);
+              setOpen(false);
+            }}
+          >
+            ×
+          </button>
+        )}
+      </div>
+      {open && (items.length > 0 || busy) && (
+        <div id={listboxId} className="hp-suggestions" role="listbox" aria-label={`Gợi ý ${label.toLowerCase()}`}>
+          {busy && items.length === 0 ? (
+            <p className="hp-suggest-empty">Đang tìm địa điểm…</p>
+          ) : (
+            items.map((item, idx) => (
+              <button
+                type="button"
+                id={`${id}-opt-${idx}`}
+                role="option"
+                aria-selected={idx === highlightIndex}
+                key={item.id}
+                className={idx === highlightIndex ? "is-highlighted" : ""}
+                onMouseEnter={() => setHighlightIndex(idx)}
+                onClick={() => chooseItem(item)}
+              >
+                <strong>{item.name}</strong>
+                <small>{item.displayName}</small>
+              </button>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CalendarPicker({
+  value,
+  onSelect,
+}: {
+  value: string;
+  onSelect: (iso: string) => void;
+}) {
+  const todayIso = useMemo(() => getTodayIso(), []);
+  const initialDate = useMemo(() => {
+    if (value && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      const [y, m] = value.split("-").map(Number);
+      if (y && m) return new Date(y, m - 1, 1);
+    }
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
   }, [value]);
-  return <label className="hp-place-field"><span>{label}</span><input value={value} onChange={(e) => onChange(e.target.value)} placeholder={label === "Điểm đi" ? "Bạn khởi hành từ đâu?" : "Bạn muốn đi đâu?"} autoComplete="off" />{(items.length > 0 || busy) && <div className="hp-suggestions" role="listbox">{busy && items.length === 0 ? <p>Đang tìm địa điểm…</p> : items.map((item) => <button type="button" role="option" key={item.id} onClick={() => { onChange(item.name); onPick(item); setItems([]); }}><strong>{item.name}</strong><small>{item.displayName}</small></button>)}</div>}</label>;
+
+  const [viewMonth, setViewMonth] = useState(initialDate);
+
+  const year = viewMonth.getFullYear();
+  const month = viewMonth.getMonth();
+  const monthLabel = new Intl.DateTimeFormat("vi-VN", {
+    month: "long",
+    year: "numeric",
+  }).format(viewMonth);
+
+  const days = useMemo(() => {
+    const firstDay = new Date(year, month, 1);
+    const startOffset = (firstDay.getDay() + 6) % 7; // Monday = 0
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const cells: ({ iso: string; day: number; disabled: boolean } | null)[] = [];
+    for (let i = 0; i < startOffset; i++) cells.push(null);
+    for (let d = 1; d <= daysInMonth; d++) {
+      const iso = toIsoDate(year, month, d);
+      cells.push({ iso, day: d, disabled: iso < todayIso });
+    }
+    return cells;
+  }, [year, month, todayIso]);
+
+  const today = new Date();
+  const canGoPrev =
+    year > today.getFullYear() ||
+    (year === today.getFullYear() && month > today.getMonth());
+
+  return (
+    <div className="hp-calendar" aria-label="Lịch chọn ngày khởi hành">
+      <div className="hp-calendar-head">
+        <button
+          type="button"
+          className="hp-cal-nav"
+          aria-label="Tháng trước"
+          disabled={!canGoPrev}
+          onClick={() => setViewMonth(new Date(year, month - 1, 1))}
+        >
+          ‹
+        </button>
+        <strong>{monthLabel}</strong>
+        <button
+          type="button"
+          className="hp-cal-nav"
+          aria-label="Tháng sau"
+          onClick={() => setViewMonth(new Date(year, month + 1, 1))}
+        >
+          ›
+        </button>
+      </div>
+      <div className="hp-calendar-weekdays" aria-hidden="true">
+        {WEEKDAYS.map((day) => (
+          <span key={day}>{day}</span>
+        ))}
+      </div>
+      <div className="hp-calendar-grid">
+        {days.map((cell, idx) =>
+          cell ? (
+            <button
+              type="button"
+              key={cell.iso}
+              disabled={cell.disabled}
+              aria-pressed={value === cell.iso}
+              aria-label={cell.iso}
+              className={[
+                "hp-cal-day",
+                cell.iso === todayIso ? "is-today" : "",
+                value === cell.iso ? "is-selected" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              onClick={() => onSelect(cell.iso)}
+            >
+              {cell.day}
+            </button>
+          ) : (
+            <span key={`empty-${idx}`} className="hp-cal-empty" aria-hidden="true" />
+          )
+        )}
+      </div>
+    </div>
+  );
 }
 
 export function HomePreview() {
   const [active, setActive] = useState<Segment | null>(null);
+  const [mountedPopover, setMountedPopover] = useState<Segment | null>(null);
+  const [popoverOpen, setPopoverOpen] = useState(false);
+  const [slideDir, setSlideDir] = useState<"forward" | "backward">("forward");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [origin, setOrigin] = useState<PlaceSearchResult | null>(null);
   const [destination, setDestination] = useState<PlaceSearchResult | null>(null);
+  const [focusedPlace, setFocusedPlace] = useState<"origin" | "destination">("origin");
   const [date, setDate] = useState("");
   const [time, setTime] = useState("08:00");
   const [mode, setMode] = useState<TransportMode>("car");
   const [notice, setNotice] = useState("");
+  const [activeStoryStep, setActiveStoryStep] = useState(0);
+
+  const [indicatorStyle, setIndicatorStyle] = useState<{
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    visible: boolean;
+  }>({ x: 0, y: 0, width: 0, height: 0, visible: false });
+
+  const [shellStyle, setShellStyle] = useState<{
+    x: number;
+    width: number;
+  }>({ x: 0, width: 580 });
+  const [shellHeight, setShellHeight] = useState<number | undefined>(undefined);
+
   const rootRef = useRef<HTMLElement>(null);
+  const searchWrapRef = useRef<HTMLDivElement>(null);
+  const pillRef = useRef<HTMLDivElement>(null);
+  const segRefs = useRef<Record<Segment, HTMLButtonElement | null>>({
+    places: null,
+    time: null,
+    transport: null,
+  });
+  const popoverInnerRef = useRef<HTMLDivElement>(null);
+  const storyRef = useRef<HTMLElement>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const lastActiveRef = useRef<Segment | null>(null);
+
+  const popoverId = useId();
+  const originInputId = useId();
+  const destInputId = useId();
+
+  const selectSegment = useCallback(
+    (next: Segment | null, options?: { restoreFocus?: boolean }) => {
+      setNotice("");
+      if (closeTimerRef.current) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+
+      if (next === null) {
+        const previous = lastActiveRef.current;
+        setActive(null);
+        setPopoverOpen(false);
+        closeTimerRef.current = window.setTimeout(() => {
+          setMountedPopover(null);
+        }, 230);
+        if (options?.restoreFocus && previous) {
+          segRefs.current[previous]?.focus();
+        }
+        return;
+      }
+
+      if (active && active !== next) {
+        const prevIdx = SEGMENT_ORDER.indexOf(active);
+        const nextIdx = SEGMENT_ORDER.indexOf(next);
+        setSlideDir(nextIdx >= prevIdx ? "forward" : "backward");
+      }
+
+      lastActiveRef.current = next;
+      setActive(next);
+      setMountedPopover(next);
+      // Wait a frame so initial closed styles commit before animating in
+      window.requestAnimationFrame(() => setPopoverOpen(true));
+    },
+    [active]
+  );
+
+  // Measure active segment indicator pill geometry
+  const updatePillGeometry = useCallback(() => {
+    const pill = pillRef.current;
+    const wrap = searchWrapRef.current;
+    if (!pill || !wrap) return;
+
+    const current = active;
+    if (!current) {
+      setIndicatorStyle((prev) => ({ ...prev, visible: false }));
+      return;
+    }
+
+    const btn = segRefs.current[current];
+    if (!btn) return;
+
+    const pillRect = pill.getBoundingClientRect();
+    const btnRect = btn.getBoundingClientRect();
+    setIndicatorStyle({
+      x: btnRect.left - pillRect.left,
+      y: btnRect.top - pillRect.top,
+      width: btnRect.width,
+      height: btnRect.height,
+      visible: true,
+    });
+
+    // Compute popover horizontal anchor smoothly under active segment
+    const wrapWidth = wrap.getBoundingClientRect().width;
+    const desiredWidth =
+      current === "places"
+        ? Math.min(620, wrapWidth)
+        : current === "time"
+          ? Math.min(480, wrapWidth)
+          : Math.min(390, wrapWidth);
+
+    const btnCenter = btnRect.left - wrap.getBoundingClientRect().left + btnRect.width / 2;
+    let targetX =
+      current === "places"
+        ? 0
+        : current === "transport"
+          ? wrapWidth - desiredWidth
+          : btnCenter - desiredWidth / 2;
+
+    targetX = Math.max(0, Math.min(targetX, wrapWidth - desiredWidth));
+    setShellStyle({ x: targetX, width: desiredWidth });
+  }, [active]);
+
+  useLayoutEffect(() => {
+    updatePillGeometry();
+  }, [updatePillGeometry]);
 
   useEffect(() => {
-    const outside = (event: MouseEvent) => { if (rootRef.current && !rootRef.current.contains(event.target as Node)) setActive(null); };
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setActive(null); };
-    document.addEventListener("mousedown", outside); document.addEventListener("keydown", escape);
-    return () => { document.removeEventListener("mousedown", outside); document.removeEventListener("keydown", escape); };
-  }, []);
+    const pill = pillRef.current;
+    const wrap = searchWrapRef.current;
+    if (!pill || !wrap || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => updatePillGeometry());
+    ro.observe(pill);
+    ro.observe(wrap);
+    window.addEventListener("resize", updatePillGeometry, { passive: true });
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", updatePillGeometry);
+    };
+  }, [updatePillGeometry]);
+
+  // Smoothly animate popover shell height as content switches or suggestions appear
   useEffect(() => {
-    const onScroll = () => { const y = Math.min(window.scrollY / 900, 1); document.documentElement.style.setProperty("--hp-scroll", String(y)); };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    const inner = popoverInnerRef.current;
+    if (!inner || !mountedPopover || typeof ResizeObserver === "undefined") {
+      setShellHeight(undefined);
+      return;
+    }
+    const updateHeight = () => setShellHeight(inner.offsetHeight);
+    updateHeight();
+    const ro = new ResizeObserver(updateHeight);
+    ro.observe(inner);
+    return () => ro.disconnect();
+  }, [mountedPopover, from, to, origin, destination, date, time, mode]);
+
+  // Close on outside click & Escape
+  useEffect(() => {
+    const handleOutside = (event: MouseEvent) => {
+      if (searchWrapRef.current && !searchWrapRef.current.contains(event.target as Node)) {
+        selectSegment(null);
+      }
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && active) {
+        event.preventDefault();
+        selectSegment(null, { restoreFocus: true });
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [active, selectSegment]);
+
+  // Cleanup close timer
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+    };
   }, []);
+
+  // Scroll-driven CSS variables + sticky story step tracking
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+
+    const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReduced) {
+      root.style.setProperty("--hp-hero-p", "0");
+      root.style.setProperty("--hp-spine-p", "1");
+      root.style.setProperty("--hp-story-p", "0.5");
+      return;
+    }
+
+    let rafId = 0;
+    const updateScrollVars = () => {
+      rafId = 0;
+      const scrollY = window.scrollY;
+      const vh = window.innerHeight || 1;
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
+      const heroP = Math.max(0, Math.min(1, scrollY / (vh * 0.9)));
+      const spineP = Math.max(0, Math.min(1, scrollY / (maxScroll * 0.92)));
+
+      root.style.setProperty("--hp-hero-p", heroP.toFixed(4));
+      root.style.setProperty("--hp-spine-p", spineP.toFixed(4));
+
+      const storyEl = storyRef.current;
+      if (storyEl) {
+        const rect = storyEl.getBoundingClientRect();
+        const total = Math.max(1, rect.height - vh * 0.45);
+        const passed = Math.max(0, Math.min(total, vh * 0.4 - rect.top));
+        const storyP = passed / total;
+        root.style.setProperty("--hp-story-p", storyP.toFixed(4));
+        const nextStep = storyP < 0.34 ? 0 : storyP < 0.68 ? 1 : 2;
+        setActiveStoryStep((prev) => (prev === nextStep ? prev : nextStep));
+      }
+    };
+
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(updateScrollVars);
+    };
+
+    updateScrollVars();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, []);
+
+  // Scroll-triggered reveals with progressive enhancement
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+
+    const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const nodes = Array.from(root.querySelectorAll<HTMLElement>("[data-hp-reveal]"));
+    if (prefersReduced || typeof IntersectionObserver === "undefined") {
+      nodes.forEach((node) => node.classList.add("is-visible"));
+      return;
+    }
+
+    root.setAttribute("data-hp-ready", "true");
+    // Immediately reveal anything already in or above the viewport
+    const vh = window.innerHeight || 900;
+    nodes.forEach((node) => {
+      if (node.getBoundingClientRect().top < vh * 0.94) {
+        node.classList.add("is-visible");
+      }
+    });
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.06, rootMargin: "0px 0px -3% 0px" }
+    );
+
+    nodes.forEach((node) => {
+      if (!node.classList.contains("is-visible")) observer.observe(node);
+    });
+
+    return () => observer.disconnect();
+  }, []);
+
+  const handleSegmentKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, seg: Segment) => {
+    const idx = SEGMENT_ORDER.indexOf(seg);
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      const next = SEGMENT_ORDER[(idx + 1) % SEGMENT_ORDER.length]!;
+      segRefs.current[next]?.focus();
+      if (active) selectSegment(next);
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      const prev = SEGMENT_ORDER[(idx - 1 + SEGMENT_ORDER.length) % SEGMENT_ORDER.length]!;
+      segRefs.current[prev]?.focus();
+      if (active) selectSegment(prev);
+    }
+  };
+
+  const swapLocations = () => {
+    const prevFrom = from;
+    const prevOrigin = origin;
+    setFrom(to);
+    setOrigin(destination);
+    setTo(prevFrom);
+    setDestination(prevOrigin);
+  };
+
+  const applyQuickCity = (city: string) => {
+    if (focusedPlace === "origin") {
+      setFrom(city);
+      setOrigin(null);
+      document.getElementById(originInputId)?.focus();
+    } else {
+      setTo(city);
+      setDestination(null);
+      document.getElementById(destInputId)?.focus();
+    }
+  };
 
   const startTrip = () => {
-    if (!origin || !destination) { setNotice("Chọn điểm đi và điểm đến từ danh sách gợi ý để tiếp tục."); setActive("places"); return; }
-    const params = new URLSearchParams({ preview: "1", from: origin.name, fromLat: String(origin.lat), fromLon: String(origin.lon), to: destination.name, toLat: String(destination.lat), toLon: String(destination.lon), date: date || new Date().toLocaleDateString("en-CA"), time, mode });
+    if (!origin || !destination) {
+      setNotice("Chọn điểm đi và điểm đến từ danh sách gợi ý để chuyển sang Planner.");
+      selectSegment("places");
+      return;
+    }
+    const params = new URLSearchParams({
+      preview: "1",
+      from: origin.name,
+      fromLat: String(origin.lat),
+      fromLon: String(origin.lon),
+      to: destination.name,
+      toLat: String(destination.lat),
+      toLon: String(destination.lon),
+      date: date || getTodayIso(),
+      time,
+      mode,
+    });
     window.location.assign(`/planner?${params.toString()}`);
   };
 
-  return <main className="home-preview" ref={rootRef}>
-    <div className="hp-ribbon"><span>HOME REDESIGN</span><strong>BẢN XEM TRƯỚC</strong><span>Chưa thay đổi trang chủ hiện tại</span><Link href="/">Mở Home hiện tại ↗</Link></div>
-    <header className="hp-header"><Link className="hp-brand" href="/" aria-label="Wander Sky"><span className="hp-brand-mark">✳</span>Wander Sky</Link><nav aria-label="Điều hướng"><Link className="selected" href="#start">Lộ trình</Link><Link href="/">Thời tiết</Link><Link href="/community">Cộng đồng</Link></nav><AuthButton /></header>
-    <section className="hp-hero" id="start">
-      <div className="hp-orbit hp-orbit-one"/><div className="hp-orbit hp-orbit-two"/>
-      <div className="hp-hero-copy"><span className="hp-kicker">ĐI ĐÂU CŨNG CÓ DỰ BÁO ĐỒNG HÀNH</span><h1>Lên kế hoạch cho chuyến đi,<br/><em>nhìn cả thời tiết dọc đường.</em></h1><p>Chọn điểm đi, điểm đến và giờ khởi hành. Wander Sky giúp bạn xem điều kiện ở từng chặng.</p></div>
-      <div className="hp-search-wrap">
-        <div className="hp-search-pill" role="group" aria-label="Thông tin chuyến đi">
-          <button className={active === "places" ? "active" : ""} onClick={() => { setNotice(""); setActive(active === "places" ? null : "places"); }} aria-expanded={active === "places"}><span>ĐIỂM ĐI & ĐIỂM ĐẾN</span><strong>{from || "Thêm điểm đi"} <i>→</i> {to || "Thêm điểm đến"}</strong></button>
-          <button className={active === "time" ? "active" : ""} onClick={() => { setNotice(""); setActive(active === "time" ? null : "time"); }} aria-expanded={active === "time"}><span>NGÀY & GIỜ KHỞI HÀNH</span><strong>{date || "Chọn ngày"} · {time}</strong></button>
-          <button className={active === "transport" ? "active" : ""} onClick={() => { setNotice(""); setActive(active === "transport" ? null : "transport"); }} aria-expanded={active === "transport"}><span>PHƯƠNG TIỆN</span><strong>{TRANSPORT_LABELS[mode]}</strong></button>
-          <button className="hp-submit" aria-label="Tìm lộ trình" onClick={startTrip}><span>⌕</span><b>Tìm lộ trình</b></button>
-        </div>
-        {active && <div className="hp-popover" key={active}>
-          <button type="button" className="hp-close" aria-label="Đóng" onClick={() => setActive(null)}>×</button>
-          {active === "places" ? <><h2>Bạn muốn đi đâu?</h2><p>Chọn kết quả địa điểm để chuyển chính xác sang planner.</p><div className="hp-place-grid"><PlaceInput label="Điểm đi" value={from} onChange={(v) => { setFrom(v); setOrigin(null); }} onPick={setOrigin}/><PlaceInput label="Điểm đến" value={to} onChange={(v) => { setTo(v); setDestination(null); }} onPick={setDestination}/></div></> : active === "time" ? <><h2>Chọn thời gian khởi hành</h2><p>Ngày và giờ sẽ được mang sang planner.</p><div className="hp-date-row"><label>Ngày<input type="date" min={new Date().toLocaleDateString("en-CA")} value={date} onChange={(e) => setDate(e.target.value)}/></label><label>Giờ<input type="time" value={time} onChange={(e) => setTime(e.target.value)}/></label></div></> : <><h2>Bạn sẽ đi bằng gì?</h2><p>Thời lượng tuyến đường hiển thị trong planner là ước tính.</p><div className="hp-mode-list">{modes.map((item) => <button key={item} className={mode === item ? "chosen" : ""} onClick={() => { setMode(item); setActive(null); }}><span aria-hidden="true">{item === "car" ? "▰" : item === "motorbike" ? "⌁" : item === "bike" ? "◉" : "↗"}</span>{TRANSPORT_LABELS[item]}<b>{mode === item ? "✓" : ""}</b></button>)}</div></>}
-        </div>}
-        {notice && <p className="hp-validation" role="alert">{notice}</p>}
+  const activeStepData = STORY_STEPS[activeStoryStep] ?? STORY_STEPS[0];
+
+  return (
+    <main className="home-preview" ref={rootRef}>
+      {/* Connected scroll-drawn route spine running quietly behind sections */}
+      <div className="hp-spine-track" aria-hidden="true">
+        <svg viewBox="0 0 120 1000" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="hp-spine-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#7dd3fc" stopOpacity="0.7" />
+              <stop offset="50%" stopColor="#83e3e2" stopOpacity="0.6" />
+              <stop offset="100%" stopColor="#818cf8" stopOpacity="0.55" />
+            </linearGradient>
+          </defs>
+          <path
+            className="hp-spine-bg"
+            d="M60 0 C 96 140, 24 270, 60 420 S 98 670, 60 820 S 42 940, 60 1000"
+          />
+          <path
+            className="hp-spine-active"
+            pathLength="1"
+            d="M60 0 C 96 140, 24 270, 60 420 S 98 670, 60 820 S 42 940, 60 1000"
+          />
+        </svg>
       </div>
-      <a className="hp-scroll" href="#journeys"><span/>Cuộn để khám phá</a>
-      <svg className="hp-route-draw" viewBox="0 0 1000 140" preserveAspectRatio="none" aria-hidden="true"><path d="M-20 95 C 180 12, 250 140, 410 70 S 690 12, 790 78 S 940 140, 1020 36"/></svg>
-    </section>
 
-    <section className="hp-section hp-journeys" id="journeys"><div className="hp-section-heading"><div><span className="hp-kicker">MỘT HÀNH TRÌNH MỞ RA Ý TƯỞNG</span><h2>Chuyến đi mẫu, cảm hứng thật.</h2><p>Khám phá tuyến đường cộng đồng đã chia sẻ, rồi dùng làm điểm bắt đầu.</p></div><Link className="hp-text-link" href="/community">Khám phá cộng đồng <span>↗</span></Link></div><div className="hp-route-cards">{routes.map((route, i) => <Link className={`hp-route-card route-${i + 1}`} href="/community" key={route.title}><div className="hp-art"><span className="hp-art-sun">☼</span><span className="hp-art-route">{route.icon}</span><span className="hp-art-stop stop-a"/><span className="hp-art-stop stop-b"/><span className="hp-art-index">0{i + 1}</span></div><div className="hp-card-content"><span>{route.tag}</span><h3>{route.title}</h3><p>{route.from} <b>→</b> {route.to}</p><small>Xem tuyến trong cộng đồng <b>↗</b></small></div></Link>)}</div></section>
+      {/* Preview status banner */}
+      <div className="hp-ribbon">
+        <div className="hp-ribbon-inner">
+          <div className="hp-ribbon-left">
+            <span className="hp-ribbon-tag">BẢN XEM TRƯỚC</span>
+            <span className="hp-ribbon-copy">Trang chủ thời tiết tại / vẫn giữ nguyên</span>
+          </div>
+          <Link href="/" className="hp-ribbon-link">
+            Về Home hiện tại
+            <span aria-hidden="true">↗</span>
+          </Link>
+        </div>
+      </div>
 
-    <section className="hp-story"><div className="hp-story-copy"><span className="hp-kicker">THỜI TIẾT ĐI CÙNG HÀNH TRÌNH</span><h2>Mỗi điểm dừng,<br/>đúng lúc bạn đến.</h2><p>Planner ước tính thời gian di chuyển và gắn dự báo vào từng điểm dừng để bạn điều chỉnh kế hoạch.</p><ol><li><span>01</span><div><b>Chọn tuyến đường</b><small>Thêm và sắp xếp các điểm dừng.</small></div></li><li><span>02</span><div><b>Xem dự báo theo ETA</b><small>Biết điều kiện thời tiết dự kiến tại mỗi chặng.</small></div></li><li><span>03</span><div><b>Điều chỉnh lịch trình</b><small>Đổi giờ hoặc chọn điểm dừng phù hợp hơn.</small></div></li></ol><Link className="hp-outline-link" href="/planner">Xem planner <span>↗</span></Link></div><div className="hp-weather-visual" aria-label="Minh họa tuyến đường và các điểm dừng"><div className="hp-weather-label">MINH HỌA GIAO DIỆN · KHÔNG PHẢI DỰ BÁO LIVE</div><div className="hp-map-grid"><svg viewBox="0 0 540 400" aria-hidden="true"><path className="map-road" d="M42 305 C110 260 100 192 185 205 S280 285 320 205 S415 130 496 86"/><path className="map-road-dash" d="M42 305 C110 260 100 192 185 205 S280 285 320 205 S415 130 496 86"/></svg><span className="hp-map-pin pin-1">A</span><span className="hp-map-pin pin-2">B</span><span className="hp-map-pin pin-3">C</span><div className="hp-weather-card card-top"><span>ĐIỂM DỪNG 02</span><strong>☁️ <b>24°</b></strong><small>Dự báo gắn theo giờ đến</small></div><div className="hp-weather-card card-bottom"><span>CHẶNG TIẾP THEO</span><strong>◷ <b>~ 1 giờ 20 phút</b></strong><small>Thời lượng chỉ là ước tính</small></div></div></div></section>
+      {/* Sticky preview header */}
+      <header className="hp-header">
+        <div className="hp-header-inner">
+          <Link className="hp-brand" href="/" aria-label="Wander Sky">
+            <BrandMark size={28} />
+            <span>Wander Sky</span>
+          </Link>
 
-    <section className="hp-explore"><div className="hp-explore-top"><span className="hp-kicker">ĐƯỜNG RẼ CỦA CHUYẾN ĐI</span><h2>Đi theo điều bạn thích.</h2><p>Mở cộng đồng để tìm hành trình và chủ đề thực tế do mọi người chia sẻ.</p></div><div className="hp-explore-links"><Link href="/community">☼ <span>Cuối tuần</span><b>↗</b></Link><Link href="/community">♨ <span>Ẩm thực</span><b>↗</b></Link><Link href="/community">⌂ <span>Cà phê</span><b>↗</b></Link><Link href="/community">⌁ <span>Đi xe máy</span><b>↗</b></Link></div><Link className="hp-weather-teaser" href="/"><span className="hp-weather-teaser-icon">☀</span><span><small>THỜI TIẾT HÔM NAY</small><strong>Xem thời tiết tại điểm bạn quan tâm</strong></span><b>Tra cứu thời tiết <i>↗</i></b></Link></section>
-    <section className="hp-end"><span className="hp-kicker">ĐIỂM ĐẾN ĐANG CHỜ</span><h2>Sẵn sàng mở bản đồ?</h2><p>Chọn những nơi bạn muốn ghé qua và bắt đầu sắp xếp hành trình.</p><button onClick={() => { window.scrollTo({ top: 0, behavior: "smooth" }); setActive("places"); }}>Bắt đầu lập lộ trình <span>↗</span></button><Link href="/">Trở về trang thời tiết hiện tại</Link></section>
-    <footer className="hp-footer"><Link href="/" className="hp-brand"><span className="hp-brand-mark">✳</span>Wander Sky</Link><span>Home redesign preview · Bản xem trước</span><div><Link href="/planner">Planner</Link><Link href="/community">Cộng đồng</Link></div></footer>
-  </main>;
+          <nav className="hp-nav" aria-label="Điều hướng xem trước">
+            <a className="hp-nav-link is-active" href="#start">
+              Lộ trình
+            </a>
+            <Link className="hp-nav-link" href="/">
+              Thời tiết
+            </Link>
+            <Link className="hp-nav-link" href="/community">
+              Cộng đồng
+            </Link>
+          </nav>
+
+          <div className="hp-header-actions">
+            <AuthButton />
+          </div>
+        </div>
+      </header>
+
+      {/* HERO */}
+      <section className={`hp-hero${mountedPopover ? " has-popover" : ""}`} id="start">
+        <div className="hp-hero-backdrop" aria-hidden="true">
+          <div className="hp-hero-glow" />
+          <div className="hp-orbit hp-orbit-one" />
+          <div className="hp-orbit hp-orbit-two" />
+          <img
+            src="/images/bg-today-large.svg"
+            alt=""
+            className="hp-hero-sky-art"
+          />
+        </div>
+
+        <div className="hp-container hp-hero-inner">
+          <div className="hp-hero-copy">
+            <span className="hp-eyebrow">
+              <span className="hp-eyebrow-dot" aria-hidden="true" />
+              ĐI ĐÂU CŨNG CÓ DỰ BÁO ĐỒNG HÀNH
+            </span>
+            <h1>
+              Lên kế hoạch cho chuyến đi,
+              <br />
+              <em>nhìn cả thời tiết dọc đường.</em>
+            </h1>
+            <p>
+              Chọn điểm đi, điểm đến, giờ khởi hành và phương tiện. Wander Sky kết nối
+              tuyến đường với dự báo thời tiết tại từng điểm dừng.
+            </p>
+          </div>
+
+          {/* Interactive Airbnb-rhythm search bar with sliding active pill & popover */}
+          <div className="hp-search-wrap" ref={searchWrapRef}>
+            <div
+              className={`hp-search-pill${active ? " has-active" : ""}`}
+              ref={pillRef}
+              role="group"
+              aria-label="Thông tin tìm lộ trình"
+            >
+              {/* Sliding highlight indicator */}
+              <div
+                className="hp-pill-indicator"
+                aria-hidden="true"
+                style={{
+                  opacity: indicatorStyle.visible ? 1 : 0,
+                  width: indicatorStyle.width || undefined,
+                  height: indicatorStyle.height || undefined,
+                  transform: `translate3d(${indicatorStyle.x}px, ${indicatorStyle.y}px, 0)`,
+                }}
+              />
+
+              <button
+                type="button"
+                ref={(el) => {
+                  segRefs.current.places = el;
+                }}
+                className={`hp-segment hp-segment-places${active === "places" ? " is-active" : ""}`}
+                aria-expanded={active === "places"}
+                aria-controls={active === "places" ? popoverId : undefined}
+                onClick={() => selectSegment(active === "places" ? null : "places")}
+                onKeyDown={(e) => handleSegmentKeyDown(e, "places")}
+              >
+                <span className="hp-seg-label">ĐIỂM ĐI &amp; ĐIỂM ĐẾN</span>
+                <strong className="hp-seg-value">
+                  <span className={origin ? "is-filled" : ""}>{from || "Thêm điểm đi"}</span>
+                  <span className="hp-seg-arrow" aria-hidden="true">→</span>
+                  <span className={destination ? "is-filled" : ""}>{to || "Thêm điểm đến"}</span>
+                </strong>
+              </button>
+
+              <span
+                className={`hp-seg-divider${active === "places" || active === "time" ? " is-hidden" : ""}`}
+                aria-hidden="true"
+              />
+
+              <button
+                type="button"
+                ref={(el) => {
+                  segRefs.current.time = el;
+                }}
+                className={`hp-segment hp-segment-time${active === "time" ? " is-active" : ""}`}
+                aria-expanded={active === "time"}
+                aria-controls={active === "time" ? popoverId : undefined}
+                onClick={() => selectSegment(active === "time" ? null : "time")}
+                onKeyDown={(e) => handleSegmentKeyDown(e, "time")}
+              >
+                <span className="hp-seg-label">NGÀY &amp; GIỜ ĐI</span>
+                <strong className="hp-seg-value">
+                  <span className={date ? "is-filled" : ""}>{formatDisplayDateVi(date)}</span>
+                  <span className="hp-seg-dot" aria-hidden="true">·</span>
+                  <span className="is-filled">{time}</span>
+                </strong>
+              </button>
+
+              <span
+                className={`hp-seg-divider${active === "time" || active === "transport" ? " is-hidden" : ""}`}
+                aria-hidden="true"
+              />
+
+              <button
+                type="button"
+                ref={(el) => {
+                  segRefs.current.transport = el;
+                }}
+                className={`hp-segment hp-segment-transport${active === "transport" ? " is-active" : ""}`}
+                aria-expanded={active === "transport"}
+                aria-controls={active === "transport" ? popoverId : undefined}
+                onClick={() => selectSegment(active === "transport" ? null : "transport")}
+                onKeyDown={(e) => handleSegmentKeyDown(e, "transport")}
+              >
+                <span className="hp-seg-label">PHƯƠNG TIỆN</span>
+                <strong className="hp-seg-value is-filled">{TRANSPORT_LABELS[mode]}</strong>
+              </button>
+
+              <button
+                type="button"
+                className={`hp-submit${active ? " is-expanded" : ""}`}
+                aria-label="Tìm lộ trình"
+                onClick={startTrip}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m20 20-3.5-3.5" />
+                </svg>
+                <span className="hp-submit-text">Tìm tuyến</span>
+              </button>
+            </div>
+
+            {/* Mobile sheet scrim */}
+            {mountedPopover && (
+              <div
+                className={`hp-scrim${popoverOpen ? " is-open" : ""}`}
+                aria-hidden="true"
+                onClick={() => selectSegment(null)}
+              />
+            )}
+
+            {/* Spatially gliding single popover shell */}
+            {mountedPopover && (
+              <div
+                id={popoverId}
+                role="dialog"
+                aria-label={
+                  mountedPopover === "places"
+                    ? "Chọn điểm đi và điểm đến"
+                    : mountedPopover === "time"
+                      ? "Chọn ngày và giờ khởi hành"
+                      : "Chọn phương tiện di chuyển"
+                }
+                className={`hp-popover-shell${popoverOpen ? " is-open" : ""}`}
+                style={{
+                  transform: `translate3d(${shellStyle.x}px, ${popoverOpen ? 0 : 10}px, 0) scale(${popoverOpen ? 1 : 0.975})`,
+                  width: shellStyle.width,
+                  height: shellHeight ? `${shellHeight}px` : undefined,
+                }}
+              >
+                <div className="hp-sheet-handle" aria-hidden="true" />
+                <div
+                  className={`hp-popover-inner hp-slide-${slideDir}`}
+                  ref={popoverInnerRef}
+                  key={mountedPopover}
+                >
+                  <button
+                    type="button"
+                    className="hp-close"
+                    aria-label="Đóng bảng chọn"
+                    onClick={() => selectSegment(null, { restoreFocus: true })}
+                  >
+                    ×
+                  </button>
+
+                  {mountedPopover === "places" && (
+                    <div className="hp-panel">
+                      <div className="hp-panel-head">
+                        <h2>Bạn muốn đi đâu?</h2>
+                        <p>Nhập từ khóa và chọn từ gợi ý để mang tọa độ chính xác sang Planner.</p>
+                      </div>
+
+                      <div className="hp-place-grid">
+                        <PlaceInput
+                          id={originInputId}
+                          label="Điểm đi"
+                          placeholder="Ví dụ: Hà Nội, Quận 1…"
+                          value={from}
+                          selected={Boolean(origin)}
+                          onFocusField={() => setFocusedPlace("origin")}
+                          onChange={(val) => {
+                            setFrom(val);
+                            setOrigin(null);
+                          }}
+                          onPick={(place) => {
+                            setOrigin(place);
+                            if (!destination) {
+                              setFocusedPlace("destination");
+                              document.getElementById(destInputId)?.focus();
+                            }
+                          }}
+                          onClear={() => {
+                            setFrom("");
+                            setOrigin(null);
+                          }}
+                        />
+
+                        <button
+                          type="button"
+                          className="hp-swap-btn"
+                          aria-label="Đổi chỗ điểm đi và điểm đến"
+                          onClick={swapLocations}
+                        >
+                          <span className="hp-swap-icon" aria-hidden="true">⇄</span>
+                        </button>
+
+                        <PlaceInput
+                          id={destInputId}
+                          label="Điểm đến"
+                          placeholder="Ví dụ: Tam Đảo, Hội An…"
+                          value={to}
+                          selected={Boolean(destination)}
+                          onFocusField={() => setFocusedPlace("destination")}
+                          onChange={(val) => {
+                            setTo(val);
+                            setDestination(null);
+                          }}
+                          onPick={(place) => setDestination(place)}
+                          onClear={() => {
+                            setTo("");
+                            setDestination(null);
+                          }}
+                        />
+                      </div>
+
+                      <div className="hp-quick-row">
+                        <span className="hp-quick-label">Gợi ý tìm nhanh:</span>
+                        <div className="hp-quick-chips">
+                          {QUICK_CITIES.map((city) => (
+                            <button
+                              type="button"
+                              key={city}
+                              className="hp-chip"
+                              onClick={() => applyQuickCity(city)}
+                            >
+                              {city}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="hp-panel-foot">
+                        <span className="hp-foot-hint">
+                          {origin && destination
+                            ? "Đã sẵn sàng chọn giờ khởi hành."
+                            : "Chọn cả hai điểm để tạo tuyến."}
+                        </span>
+                        <button
+                          type="button"
+                          className="hp-next-btn"
+                          onClick={() => selectSegment("time")}
+                        >
+                          Tiếp: Ngày &amp; giờ →
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {mountedPopover === "time" && (
+                    <div className="hp-panel">
+                      <div className="hp-panel-head">
+                        <h2>Thời gian khởi hành</h2>
+                        <p>Dùng để tra cứu dự báo thời tiết theo giờ dự kiến đến từng điểm.</p>
+                      </div>
+
+                      <div className="hp-time-layout">
+                        <CalendarPicker value={date} onSelect={setDate} />
+
+                        <div className="hp-time-side">
+                          <label className="hp-field-label">
+                            Giờ xuất phát
+                            <input
+                              type="time"
+                              className="hp-time-input"
+                              value={time}
+                              onChange={(e) => setTime(e.target.value)}
+                            />
+                          </label>
+
+                          <div className="hp-time-presets">
+                            {TIME_PRESETS.map((preset) => (
+                              <button
+                                type="button"
+                                key={preset}
+                                aria-pressed={time === preset}
+                                className={`hp-chip${time === preset ? " is-active" : ""}`}
+                                onClick={() => setTime(preset)}
+                              >
+                                {preset}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="hp-panel-foot">
+                        <span className="hp-foot-hint">
+                          {date ? `Khởi hành ${formatDisplayDateVi(date)} lúc ${time}` : `Giờ mặc định: ${time}`}
+                        </span>
+                        <button
+                          type="button"
+                          className="hp-next-btn"
+                          onClick={() => selectSegment("transport")}
+                        >
+                          Tiếp: Phương tiện →
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {mountedPopover === "transport" && (
+                    <div className="hp-panel">
+                      <div className="hp-panel-head">
+                        <h2>Bạn sẽ đi bằng gì?</h2>
+                        <p>Tuyến đường tính theo OSRM; thời lượng &amp; ETA trong Planner là ước tính.</p>
+                      </div>
+
+                      <div className="hp-mode-grid">
+                        {MODES.map((item) => (
+                          <button
+                            type="button"
+                            key={item}
+                            aria-pressed={mode === item}
+                            className={`hp-mode-card${mode === item ? " is-selected" : ""}`}
+                            onClick={() => {
+                              setMode(item);
+                            }}
+                          >
+                            <span className="hp-mode-icon">
+                              <TransportIcon mode={item} />
+                            </span>
+                            <span className="hp-mode-name">{TRANSPORT_LABELS[item]}</span>
+                            <span className="hp-mode-check" aria-hidden="true">
+                              {mode === item ? "✓" : ""}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="hp-panel-foot">
+                        <span className="hp-foot-hint">Đã chọn: {TRANSPORT_LABELS[mode]}</span>
+                        <button
+                          type="button"
+                          className="hp-next-btn is-primary"
+                          onClick={startTrip}
+                        >
+                          Tìm lộ trình →
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {notice && (
+              <p className="hp-validation" role="alert">
+                {notice}
+              </p>
+            )}
+          </div>
+
+          {/* Balanced Hero Product Showcase (existing real asset tab2.png + weather icons) */}
+          <div className="hp-hero-showcase" aria-label="Xem trước giao diện lập lộ trình Wander Sky">
+            <div className="hp-browser-frame">
+              <div className="hp-browser-bar" aria-hidden="true">
+                <span className="hp-dots">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                <span className="hp-url-pill">wander-sky / planner</span>
+                <span className="hp-demo-chip">MINH HỌA GIAO DIỆN</span>
+              </div>
+              <div className="hp-browser-body">
+                <img
+                  src="/img-thumbnail/tab2.png"
+                  alt="Bản đồ lập lộ trình Wander Sky dùng OpenStreetMap"
+                  className="hp-showcase-img"
+                />
+                <div className="hp-showcase-vignette" aria-hidden="true" />
+              </div>
+            </div>
+
+            <div className="hp-float-chip hp-float-left" aria-hidden="true">
+              <img src="/images/icon-sunny.webp" alt="" width={34} height={34} />
+              <div>
+                <small>ĐIỂM XUẤT PHÁT</small>
+                <strong>Theo dõi nắng mưa</strong>
+              </div>
+            </div>
+
+            <div className="hp-float-chip hp-float-right" aria-hidden="true">
+              <img src="/images/icon-partly-cloudy.webp" alt="" width={34} height={34} />
+              <div>
+                <small>ETA ƯỚC TÍNH</small>
+                <strong>Gắn theo từng điểm dừng</strong>
+              </div>
+            </div>
+          </div>
+
+          <a className="hp-scroll-cue" href="#journeys">
+            <span className="hp-mouse" aria-hidden="true" />
+            Cuộn để khám phá hành trình
+          </a>
+        </div>
+      </section>
+
+      {/* SECTION 1: JOURNEY INSPIRATIONS */}
+      <section className="hp-section" id="journeys">
+        <div className="hp-container">
+          <div className="hp-section-node" aria-hidden="true" />
+          <div className="hp-section-head" data-hp-reveal="">
+            <div>
+              <span className="hp-eyebrow">CHẶNG 01 · CẢM HỨNG LỘ TRÌNH</span>
+              <h2>Chuyến đi mẫu, cảm hứng thật.</h2>
+              <p>
+                Tham khảo các ý tưởng hành trình phổ biến rồi mở Cộng đồng để chọn mẫu thực tế
+                làm điểm bắt đầu.
+              </p>
+            </div>
+            <Link className="hp-text-link" href="/community">
+              Xem cộng đồng <span aria-hidden="true">↗</span>
+            </Link>
+          </div>
+
+          <div className="hp-route-grid">
+            {ROUTE_INSPIRATIONS.map((route, idx) => (
+              <Link
+                href="/community"
+                key={route.id}
+                className={`hp-route-card hp-route-${route.accent}`}
+                data-hp-reveal=""
+                style={{ ["--hp-delay" as string]: `${idx * 60}ms` }}
+              >
+                <div className="hp-card-media">
+                  <img src={route.image} alt={route.imageAlt} loading="lazy" />
+                  <div className="hp-card-scrim" aria-hidden="true" />
+                  <div className="hp-card-top">
+                    <span className="hp-card-index">0{idx + 1}</span>
+                    <span className="hp-card-weather">
+                      <img src={route.weatherIcon} alt="" width={22} height={22} />
+                      {route.weatherLabel}
+                    </span>
+                  </div>
+                  <svg className="hp-card-route-svg" viewBox="0 0 260 60" aria-hidden="true">
+                    <path d="M18 44 C 82 10, 165 52, 242 18" />
+                    <circle cx="18" cy="44" r="4.5" />
+                    <circle cx="242" cy="18" r="4.5" />
+                  </svg>
+                </div>
+                <div className="hp-card-body">
+                  <span className="hp-card-tag">{route.tag}</span>
+                  <h3>{route.title}</h3>
+                  <p className="hp-card-path">
+                    {route.from} <span aria-hidden="true">→</span> {route.to}
+                  </p>
+                  <p className="hp-card-desc">{route.summary}</p>
+                  <span className="hp-card-cta">
+                    Khám phá trong cộng đồng <span aria-hidden="true">↗</span>
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 2: STICKY SCROLL STORY */}
+      <section className="hp-section hp-story-section" id="story" ref={storyRef}>
+        <div className="hp-container">
+          <div className="hp-section-node" aria-hidden="true" />
+          <div className="hp-story-grid">
+            <div className="hp-story-left">
+              <div data-hp-reveal="">
+                <span className="hp-eyebrow">CHẶNG 02 · THỜI TIẾT ĐI CÙNG HÀNH TRÌNH</span>
+                <h2>Mỗi điểm dừng,<br />đúng lúc bạn đến.</h2>
+                <p className="hp-story-intro">
+                  Thay vì xem thời tiết rời rạc, Planner ghép tuyến đường với giờ dự kiến đến để
+                  bạn cân nhắc đổi giờ hoặc chọn chỗ dừng phù hợp hơn.
+                </p>
+              </div>
+
+              <div className="hp-step-list" role="tablist" aria-label="Các bước lập lộ trình">
+                {STORY_STEPS.map((step, idx) => (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeStoryStep === idx}
+                    key={step.id}
+                    className={`hp-step-card${activeStoryStep === idx ? " is-active" : ""}`}
+                    onClick={() => setActiveStoryStep(idx)}
+                  >
+                    <span className="hp-step-num">{step.id}</span>
+                    <span className="hp-step-text">
+                      <strong>{step.title}</strong>
+                      <small>{step.desc}</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              <Link className="hp-outline-btn" href="/planner">
+                Mở bản đồ Planner <span aria-hidden="true">↗</span>
+              </Link>
+            </div>
+
+            <div className="hp-story-right">
+              <div className="hp-story-sticky">
+                <div className="hp-story-frame">
+                  <div className="hp-browser-bar" aria-hidden="true">
+                    <span className="hp-dots">
+                      <i />
+                      <i />
+                      <i />
+                    </span>
+                    <span className="hp-url-pill">{activeStepData.previewTag}</span>
+                    <span className="hp-demo-chip">MINH HỌA · KHÔNG PHẢI LIVE</span>
+                  </div>
+
+                  <div className="hp-story-media">
+                    {STORY_STEPS.map((step, idx) => (
+                      <img
+                        key={step.id}
+                        src={step.image}
+                        alt={step.imageAlt}
+                        className={`hp-story-img${activeStoryStep === idx ? " is-active" : ""}`}
+                      />
+                    ))}
+
+                    <div
+                      className={`hp-story-overlay hp-overlay-step-${activeStoryStep + 1}`}
+                      aria-hidden="true"
+                    >
+                      <div className="hp-overlay-card hp-ov-a">
+                        <img src="/images/icon-partly-cloudy.webp" alt="" width={28} height={28} />
+                        <div>
+                          <small>ĐIỂM DỪNG · MINH HỌA</small>
+                          <strong>Theo giờ đến ước tính</strong>
+                        </div>
+                      </div>
+                      <div className="hp-overlay-card hp-ov-b">
+                        <img src="/images/icon-rain.webp" alt="" width={28} height={28} />
+                        <div>
+                          <small>CẢNH BÁO MƯA</small>
+                          <strong>Gợi ý dời giờ xuất phát</strong>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="hp-story-progress" aria-hidden="true">
+                    <span style={{ transform: `scaleX(${(activeStoryStep + 1) / STORY_STEPS.length})` }} />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 3: EXPLORE & QUICK WEATHER (Symmetric 2-column Bento) */}
+      <section className="hp-section" id="explore">
+        <div className="hp-container">
+          <div className="hp-section-node" aria-hidden="true" />
+          <div className="hp-section-head hp-center-head" data-hp-reveal="">
+            <div>
+              <span className="hp-eyebrow">CHẶNG 03 · MỞ RỘNG TRẢI NGHIỆM</span>
+              <h2>Chọn nhanh hướng bạn muốn bắt đầu.</h2>
+              <p>Đi sâu vào các lộ trình cộng đồng hoặc tra cứu thời tiết trực tiếp.</p>
+            </div>
+          </div>
+
+          <div className="hp-bento-grid">
+            <article className="hp-bento-card" data-hp-reveal="">
+              <div className="hp-bento-media">
+                <img
+                  src="/img-thumbnail/tab3.png"
+                  alt="Danh sách lộ trình cộng đồng Wander Sky"
+                  loading="lazy"
+                />
+                <div className="hp-card-scrim" aria-hidden="true" />
+                <span className="hp-bento-badge">CỘNG ĐỒNG LỘ TRÌNH</span>
+              </div>
+              <div className="hp-bento-body">
+                <h3>Khám phá theo chủ đề</h3>
+                <p>
+                  Các nhóm lộ trình trên trang Cộng đồng — mở để lọc và sao chép mẫu vào Planner.
+                </p>
+                <div className="hp-topic-grid">
+                  {COMMUNITY_TOPICS.map((topic) => (
+                    <Link href="/community" key={topic.label} className="hp-topic-link">
+                      <div>
+                        <strong>{topic.label}</strong>
+                        <small>{topic.desc}</small>
+                      </div>
+                      <span aria-hidden="true">↗</span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            </article>
+
+            <article className="hp-bento-card" data-hp-reveal="" style={{ ["--hp-delay" as string]: "100ms" }}>
+              <div className="hp-bento-media">
+                <img
+                  src="/img-thumbnail/tab1.png"
+                  alt="Trang thời tiết chi tiết 24 giờ và 7 ngày của Wander Sky"
+                  loading="lazy"
+                />
+                <div className="hp-card-scrim" aria-hidden="true" />
+                <span className="hp-bento-badge">THỜI TIẾT TRỰC TIẾP</span>
+              </div>
+              <div className="hp-bento-body hp-bento-weather-body">
+                <div>
+                  <h3>Tra cứu thời tiết tại điểm bạn quan tâm</h3>
+                  <p>
+                    Xem thời tiết hiện tại, độ ẩm, gió, lượng mưa cùng dự báo 24 giờ và 7 ngày tại
+                    trang chủ thời tiết hiện hành.
+                  </p>
+                  <div className="hp-weather-icons-strip" aria-hidden="true">
+                    <img src="/images/icon-sunny.webp" alt="" width={30} height={30} />
+                    <img src="/images/icon-partly-cloudy.webp" alt="" width={30} height={30} />
+                    <img src="/images/icon-overcast.webp" alt="" width={30} height={30} />
+                    <img src="/images/icon-rain.webp" alt="" width={30} height={30} />
+                  </div>
+                </div>
+                <Link href="/" className="hp-solid-btn">
+                  Mở trang thời tiết <span aria-hidden="true">↗</span>
+                </Link>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 4: CLOSING CTA */}
+      <section className="hp-cta-section" id="cta">
+        <div className="hp-container">
+          <div className="hp-cta-card" data-hp-reveal="">
+            <img
+              src="/images/bg-today-large.svg"
+              alt=""
+              className="hp-cta-bg"
+              aria-hidden="true"
+            />
+            <div className="hp-cta-content">
+              <span className="hp-eyebrow">ĐIỂM ĐẾN ĐANG CHỜ</span>
+              <h2>Sẵn sàng lên lộ trình mới?</h2>
+              <p>
+                Quay lại thanh tìm kiếm để chọn điểm đi, điểm đến hoặc mở thẳng bản đồ Planner.
+              </p>
+              <div className="hp-cta-actions">
+                <button
+                  type="button"
+                  className="hp-cta-primary"
+                  onClick={() => {
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                    selectSegment("places");
+                  }}
+                >
+                  Bắt đầu từ thanh tìm kiếm <span aria-hidden="true">↑</span>
+                </button>
+                <Link href="/planner" className="hp-cta-secondary">
+                  Mở Planner trực tiếp
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* FOOTER */}
+      <footer className="hp-footer">
+        <div className="hp-container hp-footer-inner">
+          <Link href="/" className="hp-brand">
+            <BrandMark size={22} />
+            <span>Wander Sky</span>
+          </Link>
+          <p className="hp-footer-note">Home redesign preview · Bản xem trước độc lập</p>
+          <div className="hp-footer-links">
+            <Link href="/">Thời tiết</Link>
+            <Link href="/planner">Planner</Link>
+            <Link href="/community">Cộng đồng</Link>
+          </div>
+        </div>
+      </footer>
+    </main>
+  );
 }
