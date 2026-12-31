@@ -547,6 +547,22 @@ export function TripPlanner() {
     const params = new URLSearchParams(window.location.search);
     const templateId = params.get("template");
     const routeId = params.get("route");
+    const previewFrom = params.get("from");
+    const previewTo = params.get("to");
+    const previewFromLat = Number(params.get("fromLat"));
+    const previewFromLon = Number(params.get("fromLon"));
+    const previewToLat = Number(params.get("toLat"));
+    const previewToLon = Number(params.get("toLon"));
+    const previewMode = params.get("mode");
+    const previewDate = params.get("date");
+    const previewTime = params.get("time");
+    const isPreviewTrip =
+      params.get("preview") === "1" &&
+      Boolean(previewFrom?.trim()) &&
+      Boolean(previewTo?.trim()) &&
+      [previewFromLat, previewFromLon, previewToLat, previewToLon].every(Number.isFinite) &&
+      Math.abs(previewFromLat) <= 90 && Math.abs(previewToLat) <= 90 &&
+      Math.abs(previewFromLon) <= 180 && Math.abs(previewToLon) <= 180;
 
     if (templateId) {
       let adjustedMessage: string | null = null;
@@ -572,6 +588,17 @@ export function TripPlanner() {
           setStorageError("Không tìm thấy lộ trình được chia sẻ.");
         }
       });
+    } else if (isPreviewTrip) {
+      const nextTrip = createEmptyTrip();
+      nextTrip.name = `${previewFrom!.trim()} → ${previewTo!.trim()}`;
+      nextTrip.date = previewDate && /^\d{4}-\d{2}-\d{2}$/.test(previewDate) ? previewDate : nextTrip.date;
+      nextTrip.departureTime = previewTime && /^\d{2}:\d{2}$/.test(previewTime) ? previewTime : nextTrip.departureTime;
+      nextTrip.transportMode = TRANSPORT_MODES.includes(previewMode as TransportMode) ? (previewMode as TransportMode) : "car";
+      nextTrip.stops = [
+        { id: crypto.randomUUID(), name: previewFrom!.trim(), lat: previewFromLat, lon: previewFromLon, stayMinutes: 0, spaceType: "outdoor" },
+        { id: crypto.randomUUID(), name: previewTo!.trim(), lat: previewToLat, lon: previewToLon, stayMinutes: 30, spaceType: "outdoor" },
+      ];
+      setTrip(nextTrip);
     } else if (validLocal[0]) {
       setTrip(validLocal[0]);
     }
