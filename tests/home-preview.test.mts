@@ -7,7 +7,46 @@ import {
   rankAndDedupePlaces,
 } from "../src/components/home-preview/placeUtils.ts";
 import { getWaypointArrivalTransition } from "../src/components/home-preview/waypointArrival.ts";
+import {
+  isCtaVideoPlaybackEligible,
+  syncCtaVideoPlayback,
+} from "../src/components/home-preview/ctaVideoPlayback.ts";
 import type { PlaceSearchResult } from "../src/types/trip.ts";
+
+test("CTA video eligibility tracks viewport and document visibility transitions", () => {
+  const conditions = { mediaAllowed: true, isIntersecting: false, isDocumentVisible: true };
+  assert.equal(isCtaVideoPlaybackEligible(conditions), false);
+  assert.equal(isCtaVideoPlaybackEligible({ ...conditions, isIntersecting: true }), true);
+  assert.equal(
+    isCtaVideoPlaybackEligible({ ...conditions, isIntersecting: true, isDocumentVisible: false }),
+    false
+  );
+  assert.equal(
+    isCtaVideoPlaybackEligible({ ...conditions, mediaAllowed: false, isIntersecting: true }),
+    false,
+    "mobile, save-data, and reduced-motion settings keep the poster fallback"
+  );
+});
+
+test("CTA video playback pauses and resets offscreen, then resumes muted", async () => {
+  const calls: string[] = [];
+  const video = {
+    muted: false,
+    currentTime: 5.25,
+    pause: () => calls.push("pause"),
+    play: async () => {
+      calls.push("play");
+    },
+  };
+
+  syncCtaVideoPlayback(video, false);
+  assert.deepEqual(calls, ["pause"]);
+  assert.equal(video.currentTime, 0);
+
+  await syncCtaVideoPlayback(video, true);
+  assert.equal(video.muted, true);
+  assert.deepEqual(calls, ["pause", "play"]);
+});
 
 test("waypoint arrival announces once when a leg first becomes reached", () => {
   const beforeArrival = getWaypointArrivalTransition(false, false, false, "Đà Lạt");
@@ -222,4 +261,24 @@ test("home-preview uses existing web assets, alternating route markers, and redu
   assert.equal(heroBlock.includes("hp-hero-showcase"), false);
   assert.match(css, /\.hp-hero-photo/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.hp-hero-photo/);
+
+  // Final CTA uses silent looping video with poster/static fallback for mobile, data-saver, and reduced motion
+  const ctaBlock = tsx.match(/\{\/\* SECTION 5: CLOSING CTA \*\/\}[\s\S]*?<\/section>/)?.[0] ?? "";
+  assert.ok(ctaBlock.includes("/videos/home-preview-cta-loop.mp4"));
+  assert.ok(ctaBlock.includes("/images/home-preview-cta-poster.webp"));
+  assert.equal(ctaBlock.includes("bg-today-large.svg"), false);
+  assert.match(ctaBlock, /className="hp-cta-media"\s+aria-hidden="true"/);
+  assert.match(ctaBlock, /<img[\s\S]*?alt=""[\s\S]*?className="hp-cta-poster"/);
+  assert.match(ctaBlock, /<video[\s\S]*?autoPlay[\s\S]*?muted[\s\S]*?loop[\s\S]*?playsInline/);
+  assert.match(ctaBlock, /aria-hidden="true"/);
+  assert.match(ctaBlock, /className="hp-cta-scrim"/);
+  assert.match(tsx, /saveData/);
+  assert.match(tsx, /mqReduced\.matches/);
+  assert.match(tsx, /mqMobile\.matches/);
+  assert.match(tsx, /new IntersectionObserver/);
+  assert.match(tsx, /document\.visibilityState === "visible"/);
+  assert.match(tsx, /syncCtaVideoPlayback\(video, shouldPlayCtaVideo\)/);
+  assert.match(css, /\.hp-cta-scrim/);
+  assert.match(css, /@media \(max-width: 760px\)[\s\S]*\.hp-cta-video\s*\{\s*display:\s*none !important;/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.hp-cta-video\s*\{\s*display:\s*none !important;/);
 });
