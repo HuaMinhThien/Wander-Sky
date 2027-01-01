@@ -19,6 +19,10 @@ import {
 } from "@/components/home-preview/placeUtils";
 import { searchLocations } from "@/services/weatherApi";
 import { getWaypointArrivalTransition } from "@/components/home-preview/waypointArrival";
+import {
+  isCtaVideoPlaybackEligible,
+  syncCtaVideoPlayback,
+} from "@/components/home-preview/ctaVideoPlayback";
 import type { PlaceSearchResult, TransportMode } from "@/types/trip";
 import { TRANSPORT_LABELS } from "@/utils/tripGeometry";
 
@@ -862,8 +866,15 @@ export function HomePreview() {
   const [notice, setNotice] = useState("");
   const [activeStoryStep, setActiveStoryStep] = useState(0);
   const [isMobileSheet, setIsMobileSheet] = useState(false);
-  const [shouldPlayCtaVideo, setShouldPlayCtaVideo] = useState(false);
+  const [ctaVideoMediaAllowed, setCtaVideoMediaAllowed] = useState(false);
+  const [isCtaIntersecting, setIsCtaIntersecting] = useState(false);
+  const [isDocumentVisible, setIsDocumentVisible] = useState(false);
   const [isCtaVideoReady, setIsCtaVideoReady] = useState(false);
+  const shouldPlayCtaVideo = isCtaVideoPlaybackEligible({
+    mediaAllowed: ctaVideoMediaAllowed,
+    isIntersecting: isCtaIntersecting,
+    isDocumentVisible,
+  });
 
   const [indicatorStyle, setIndicatorStyle] = useState<{
     x: number;
@@ -893,6 +904,7 @@ export function HomePreview() {
   const storyRef = useRef<HTMLElement>(null);
   const windowStripRef = useRef<HTMLElement>(null);
   const ctaVideoRef = useRef<HTMLVideoElement>(null);
+  const ctaSectionRef = useRef<HTMLElement>(null);
   const storyTabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const closeTimerRef = useRef<number | null>(null);
   const lastActiveRef = useRef<Segment | null>(null);
@@ -931,7 +943,7 @@ export function HomePreview() {
       const slowNetwork =
         connection?.effectiveType === "slow-2g" || connection?.effectiveType === "2g";
       const allowed = !mqReduced.matches && !mqMobile.matches && !saveData && !slowNetwork;
-      setShouldPlayCtaVideo(allowed);
+      setCtaVideoMediaAllowed(allowed);
       if (!allowed) setIsCtaVideoReady(false);
     };
 
@@ -947,13 +959,38 @@ export function HomePreview() {
   }, []);
 
   useEffect(() => {
-    if (!shouldPlayCtaVideo) return;
+    const ctaSection = ctaSectionRef.current;
+    if (!ctaSection) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => setIsCtaIntersecting(Boolean(entry?.isIntersecting)),
+      { threshold: 0.01 }
+    );
+    observer.observe(ctaSection);
+
+    const syncDocumentVisibility = () => {
+      setIsDocumentVisible(document.visibilityState === "visible");
+    };
+    syncDocumentVisibility();
+    document.addEventListener("visibilitychange", syncDocumentVisibility);
+
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", syncDocumentVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
     const video = ctaVideoRef.current;
     if (!video) return;
-    video.muted = true;
-    void video.play().catch(() => {
+    const playRequest = syncCtaVideoPlayback(video, shouldPlayCtaVideo);
+    if (!playRequest) {
       setIsCtaVideoReady(false);
-    });
+      return;
+    }
+    void playRequest
+      .then(() => setIsCtaVideoReady(true))
+      .catch(() => setIsCtaVideoReady(false));
   }, [shouldPlayCtaVideo]);
 
   const selectSegment = useCallback(
@@ -2280,7 +2317,7 @@ export function HomePreview() {
       </div>
 
       {/* SECTION 5: CLOSING CTA */}
-      <section className="hp-cta-section" id="cta" inert={isMobileModal}>
+      <section ref={ctaSectionRef} className="hp-cta-section" id="cta" inert={isMobileModal}>
         <div className="hp-container">
           <div className="hp-cta-card" data-hp-reveal="">
             <div className="hp-cta-media" aria-hidden="true">
@@ -2293,13 +2330,13 @@ export function HomePreview() {
                 decoding="async"
                 className="hp-cta-poster"
               />
-              {shouldPlayCtaVideo && (
+              {ctaVideoMediaAllowed && (
                 <video
                   ref={ctaVideoRef}
                   className={`hp-cta-video${isCtaVideoReady ? " is-ready" : ""}`}
                   src="/videos/home-preview-cta-loop.mp4"
                   poster="/images/home-preview-cta-poster.webp"
-                  autoPlay
+                  autoPlay={shouldPlayCtaVideo}
                   muted
                   loop
                   playsInline
