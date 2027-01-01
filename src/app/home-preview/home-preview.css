@@ -1462,6 +1462,10 @@ main.home-preview[data-hp-ready="true"] [data-hp-text-reveal].is-visible {
   color: var(--hp-muted);
 }
 
+#journeys .hp-section-head h2 {
+  font-size: clamp(2rem, 4vw, 3rem);
+}
+
 .hp-center-head p {
   margin: 0 auto;
 }
@@ -2123,10 +2127,10 @@ main.home-preview[data-hp-ready="true"] [data-hp-text-reveal].is-visible {
   color: var(--hp-muted);
 }
 
-/* SECTION 4: Balanced 2-column Bento */
+/* SECTION 4: Asymmetric discovery and weather lookup */
 .hp-bento-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   gap: 24px;
   align-items: stretch;
 }
@@ -2182,8 +2186,48 @@ main.home-preview[data-hp-ready="true"] [data-hp-text-reveal].is-visible {
   gap: 14px;
 }
 
+.hp-bento-weather-card {
+  border-color: rgba(131, 227, 226, 0.24);
+  background: linear-gradient(145deg, rgba(14, 27, 69, 0.96), rgba(8, 17, 43, 0.98));
+}
+
+.hp-bento-weather-card .hp-bento-media img {
+  object-position: 58% center;
+}
+
 .hp-bento-weather-body {
-  justify-content: space-between;
+  justify-content: center;
+  gap: 16px;
+  padding: 22px;
+}
+
+.hp-weather-range {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hp-weather-range li {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px 12px;
+  border: 1px solid rgba(131, 227, 226, 0.16);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.045);
+  color: #dce9ff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.hp-weather-range li span {
+  color: var(--hp-mint);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
 }
 
 .hp-bento-body h3 {
@@ -2242,18 +2286,6 @@ main.home-preview[data-hp-ready="true"] [data-hp-text-reveal].is-visible {
   color: var(--hp-cyan);
   font-size: 14px;
   flex-shrink: 0;
-}
-
-.hp-weather-icons-strip {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 18px;
-  padding: 10px 14px;
-  width: fit-content;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 /* SECTION 5: Closing CTA */

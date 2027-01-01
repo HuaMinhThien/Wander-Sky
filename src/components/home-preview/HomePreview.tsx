@@ -2004,7 +2004,7 @@ export function HomePreview() {
                   CHẶNG 02 · THỜI TIẾT ĐI CÙNG HÀNH TRÌNH
                 </span>
                 <h2 data-hp-text-reveal="" style={{ ["--hp-delay" as string]: "70ms" }}>
-                  Mỗi điểm dừng,<br />đúng lúc bạn đến.
+                  Dự báo đúng nơi,<br />đúng giờ bạn đến.
                 </h2>
                 <p
                   className="hp-story-intro"
@@ -2226,7 +2226,7 @@ export function HomePreview() {
         />
       </div>
 
-      {/* SECTION 4: EXPLORE & QUICK WEATHER (Symmetric 2-column Bento) */}
+      {/* SECTION 4: EXPLORE & QUICK WEATHER */}
       <section className="hp-section" id="explore" inert={isMobileModal}>
         <div className="hp-container">
           <div className="hp-section-head hp-center-head">
@@ -2273,7 +2273,11 @@ export function HomePreview() {
               </div>
             </article>
 
-            <article className="hp-bento-card" data-hp-reveal="" style={{ ["--hp-delay" as string]: "100ms" }}>
+            <article
+              className="hp-bento-card hp-bento-weather-card"
+              data-hp-reveal=""
+              style={{ ["--hp-delay" as string]: "100ms" }}
+            >
               <div className="hp-bento-media">
                 <img
                   src="/img-thumbnail/tab1.png"
@@ -2285,17 +2289,15 @@ export function HomePreview() {
               </div>
               <div className="hp-bento-body hp-bento-weather-body">
                 <div>
-                  <h3>Tra cứu thời tiết tại điểm bạn quan tâm</h3>
+                  <h3>Thời tiết ở nơi bạn sắp đến</h3>
                   <p>
-                    Xem thời tiết hiện tại, độ ẩm, gió, lượng mưa cùng dự báo 24 giờ và 7 ngày tại
-                    trang chủ thời tiết hiện hành.
+                    Tìm thành phố hoặc điểm đến để xem điều kiện hiện tại và dự báo trước khi lên đường.
                   </p>
-                  <div className="hp-weather-icons-strip" aria-hidden="true">
-                    <img src="/images/icon-sunny.webp" alt="" width={30} height={30} />
-                    <img src="/images/icon-partly-cloudy.webp" alt="" width={30} height={30} />
-                    <img src="/images/icon-overcast.webp" alt="" width={30} height={30} />
-                    <img src="/images/icon-rain.webp" alt="" width={30} height={30} />
-                  </div>
+                  <ul className="hp-weather-range" aria-label="Thông tin dự báo có sẵn">
+                    <li><span aria-hidden="true">01</span> Hiện tại</li>
+                    <li><span aria-hidden="true">24</span> Theo giờ</li>
+                    <li><span aria-hidden="true">07</span> Ngày tới</li>
+                  </ul>
                 </div>
                 <Link href="/" className="hp-solid-btn">
                   Mở trang thời tiết <span aria-hidden="true">↗</span>
