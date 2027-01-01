@@ -212,4 +212,14 @@ test("home-preview uses existing web assets, alternating route markers, and redu
   assert.match(css, /\.hp-window-bg-art/);
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
   assert.match(css, /\[data-hp-text-reveal\]/);
+
+  // Hero uses the v4 coastal route backdrop image with decorative semantics only on /home-preview
+  const heroBlock = tsx.match(/\{\/\* HERO \*\/\}[\s\S]*?<\/section>/)?.[0] ?? "";
+  assert.ok(heroBlock.includes("/images/home-preview-hero-v4.webp"));
+  assert.match(heroBlock, /className="hp-hero-backdrop"\s+aria-hidden="true"/);
+  assert.match(heroBlock, /alt=""/);
+  assert.equal(heroBlock.includes("bg-today-large.svg"), false);
+  assert.equal(heroBlock.includes("hp-hero-showcase"), false);
+  assert.match(css, /\.hp-hero-photo/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.hp-hero-photo/);
 });

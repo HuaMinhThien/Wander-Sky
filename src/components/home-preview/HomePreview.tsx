@@ -1411,14 +1411,17 @@ export function HomePreview() {
       {/* HERO */}
       <section className={`hp-hero${mountedPopover ? " has-popover" : ""}`} id="start">
         <div className="hp-hero-backdrop" aria-hidden="true">
-          <div className="hp-hero-glow" />
-          <div className="hp-orbit hp-orbit-one" />
-          <div className="hp-orbit hp-orbit-two" />
           <img
-            src="/images/bg-today-large.svg"
+            src="/images/home-preview-hero-v4.webp"
             alt=""
-            className="hp-hero-sky-art"
+            width={1344}
+            height={756}
+            decoding="async"
+            fetchPriority="high"
+            className="hp-hero-photo"
           />
+          <div className="hp-hero-scrim" />
+          <div className="hp-hero-glow" />
         </div>
 
         <div className="hp-container hp-hero-inner">
@@ -1813,49 +1816,6 @@ export function HomePreview() {
                 {notice}
               </p>
             )}
-          </div>
-
-          {/* Balanced Hero Product Showcase (existing real asset tab2.png + weather icons) */}
-          <div
-            className="hp-hero-showcase"
-            aria-label="Xem trước giao diện lập lộ trình Wander Sky"
-            inert={isMobileModal}
-          >
-            <div className="hp-browser-frame">
-              <div className="hp-browser-bar" aria-hidden="true">
-                <span className="hp-dots">
-                  <i />
-                  <i />
-                  <i />
-                </span>
-                <span className="hp-url-pill">wander-sky / planner</span>
-                <span className="hp-demo-chip">MINH HỌA GIAO DIỆN</span>
-              </div>
-              <div className="hp-browser-body">
-                <img
-                  src="/img-thumbnail/tab2.png"
-                  alt="Bản đồ lập lộ trình Wander Sky dùng OpenStreetMap"
-                  className="hp-showcase-img"
-                />
-                <div className="hp-showcase-vignette" aria-hidden="true" />
-              </div>
-            </div>
-
-            <div className="hp-float-chip hp-float-left" aria-hidden="true">
-              <img src="/images/icon-sunny.webp" alt="" width={34} height={34} />
-              <div>
-                <small>ĐIỂM XUẤT PHÁT</small>
-                <strong>Theo dõi nắng mưa</strong>
-              </div>
-            </div>
-
-            <div className="hp-float-chip hp-float-right" aria-hidden="true">
-              <img src="/images/icon-partly-cloudy.webp" alt="" width={34} height={34} />
-              <div>
-                <small>ETA ƯỚC TÍNH</small>
-                <strong>Gắn theo từng điểm dừng</strong>
-              </div>
-            </div>
           </div>
 
           <a className="hp-scroll-cue" href="#journeys" inert={isMobileModal}>
