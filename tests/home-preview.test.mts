@@ -222,4 +222,21 @@ test("home-preview uses existing web assets, alternating route markers, and redu
   assert.equal(heroBlock.includes("hp-hero-showcase"), false);
   assert.match(css, /\.hp-hero-photo/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.hp-hero-photo/);
+
+  // Final CTA uses silent looping video with poster/static fallback for mobile, data-saver, and reduced motion
+  const ctaBlock = tsx.match(/\{\/\* SECTION 5: CLOSING CTA \*\/\}[\s\S]*?<\/section>/)?.[0] ?? "";
+  assert.ok(ctaBlock.includes("/videos/home-preview-cta-loop.mp4"));
+  assert.ok(ctaBlock.includes("/images/home-preview-cta-poster.webp"));
+  assert.equal(ctaBlock.includes("bg-today-large.svg"), false);
+  assert.match(ctaBlock, /className="hp-cta-media"\s+aria-hidden="true"/);
+  assert.match(ctaBlock, /<img[\s\S]*?alt=""[\s\S]*?className="hp-cta-poster"/);
+  assert.match(ctaBlock, /<video[\s\S]*?autoPlay[\s\S]*?muted[\s\S]*?loop[\s\S]*?playsInline/);
+  assert.match(ctaBlock, /aria-hidden="true"/);
+  assert.match(ctaBlock, /className="hp-cta-scrim"/);
+  assert.match(tsx, /saveData/);
+  assert.match(tsx, /mqReduced\.matches/);
+  assert.match(tsx, /mqMobile\.matches/);
+  assert.match(css, /\.hp-cta-scrim/);
+  assert.match(css, /@media \(max-width: 760px\)[\s\S]*\.hp-cta-video\s*\{\s*display:\s*none !important;/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.hp-cta-video\s*\{\s*display:\s*none !important;/);
 });

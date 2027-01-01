@@ -862,6 +862,8 @@ export function HomePreview() {
   const [notice, setNotice] = useState("");
   const [activeStoryStep, setActiveStoryStep] = useState(0);
   const [isMobileSheet, setIsMobileSheet] = useState(false);
+  const [shouldPlayCtaVideo, setShouldPlayCtaVideo] = useState(false);
+  const [isCtaVideoReady, setIsCtaVideoReady] = useState(false);
 
   const [indicatorStyle, setIndicatorStyle] = useState<{
     x: number;
@@ -890,6 +892,7 @@ export function HomePreview() {
   const popoverCloseRef = useRef<HTMLButtonElement>(null);
   const storyRef = useRef<HTMLElement>(null);
   const windowStripRef = useRef<HTMLElement>(null);
+  const ctaVideoRef = useRef<HTMLVideoElement>(null);
   const storyTabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const closeTimerRef = useRef<number | null>(null);
   const lastActiveRef = useRef<Segment | null>(null);
@@ -911,6 +914,47 @@ export function HomePreview() {
     mq.addEventListener("change", sync);
     return () => mq.removeEventListener("change", sync);
   }, []);
+
+  useEffect(() => {
+    const mqReduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const mqMobile = window.matchMedia("(max-width: 760px)");
+    type ConnectionInfo = {
+      saveData?: boolean;
+      effectiveType?: string;
+      addEventListener?: (type: string, listener: () => void) => void;
+      removeEventListener?: (type: string, listener: () => void) => void;
+    };
+    const connection = (navigator as Navigator & { connection?: ConnectionInfo }).connection;
+
+    const sync = () => {
+      const saveData = Boolean(connection?.saveData);
+      const slowNetwork =
+        connection?.effectiveType === "slow-2g" || connection?.effectiveType === "2g";
+      const allowed = !mqReduced.matches && !mqMobile.matches && !saveData && !slowNetwork;
+      setShouldPlayCtaVideo(allowed);
+      if (!allowed) setIsCtaVideoReady(false);
+    };
+
+    sync();
+    mqReduced.addEventListener("change", sync);
+    mqMobile.addEventListener("change", sync);
+    connection?.addEventListener?.("change", sync);
+    return () => {
+      mqReduced.removeEventListener("change", sync);
+      mqMobile.removeEventListener("change", sync);
+      connection?.removeEventListener?.("change", sync);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!shouldPlayCtaVideo) return;
+    const video = ctaVideoRef.current;
+    if (!video) return;
+    video.muted = true;
+    void video.play().catch(() => {
+      setIsCtaVideoReady(false);
+    });
+  }, [shouldPlayCtaVideo]);
 
   const selectSegment = useCallback(
     (next: Segment | null, options?: { restoreFocus?: boolean }) => {
@@ -2239,12 +2283,38 @@ export function HomePreview() {
       <section className="hp-cta-section" id="cta" inert={isMobileModal}>
         <div className="hp-container">
           <div className="hp-cta-card" data-hp-reveal="">
-            <img
-              src="/images/bg-today-large.svg"
-              alt=""
-              className="hp-cta-bg"
-              aria-hidden="true"
-            />
+            <div className="hp-cta-media" aria-hidden="true">
+              <img
+                src="/images/home-preview-cta-poster.webp"
+                alt=""
+                width={1280}
+                height={576}
+                loading="lazy"
+                decoding="async"
+                className="hp-cta-poster"
+              />
+              {shouldPlayCtaVideo && (
+                <video
+                  ref={ctaVideoRef}
+                  className={`hp-cta-video${isCtaVideoReady ? " is-ready" : ""}`}
+                  src="/videos/home-preview-cta-loop.mp4"
+                  poster="/images/home-preview-cta-poster.webp"
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  preload="metadata"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  disablePictureInPicture
+                  disableRemotePlayback
+                  onLoadedData={() => setIsCtaVideoReady(true)}
+                  onCanPlay={() => setIsCtaVideoReady(true)}
+                  onError={() => setIsCtaVideoReady(false)}
+                />
+              )}
+              <div className="hp-cta-scrim" />
+            </div>
             <div className="hp-cta-content">
               <span className="hp-eyebrow" data-hp-text-reveal="">
                 ĐIỂM ĐẾN ĐANG CHỜ
