@@ -1,3 +1,5 @@
+import type { CommunityCategory } from "../../types/community.ts";
+
 export type Stage1Slot =
   | "featured"
   | "wide-top"
@@ -14,14 +16,7 @@ export type Stage1Accent =
   | "dalat"
   | "chill";
 
-export type Stage1CategoryKey =
-  | "Road trip"
-  | "Hẹn hò"
-  | "Tránh mưa"
-  | "Nhóm bạn"
-  | "Cuối tuần"
-  | "Đà Lạt"
-  | "Chill";
+export type Stage1CategoryKey = Exclude<CommunityCategory, "Tất cả" | "Hẹn hò & Chill">;
 
 export interface Stage1CategoryDefinition {
   key: Stage1CategoryKey;
@@ -48,8 +43,7 @@ export const STAGE1_SECONDARY_SLOTS: readonly Exclude<Stage1Slot, "featured">[] 
   "wide-bottom",
 ];
 
-function buildCategoryHref(category?: string): string {
-  if (!category) return "/community";
+function buildCategoryHref(category: Stage1CategoryKey): string {
   return `/community?category=${encodeURIComponent(category)}`;
 }
 
@@ -74,7 +68,7 @@ export const STAGE1_SECONDARY_POOL: readonly Stage1CategoryDefinition[] = [
   {
     key: "Hẹn hò",
     title: "Hẹn hò",
-    href: buildCategoryHref("Hẹn hò & Chill"),
+    href: buildCategoryHref("Hẹn hò"),
     accent: "dating",
     eyebrow: "Khoảnh khắc đôi",
     summary: "Gợi ý khung giờ nắng dịu, quán ngắm hoàng hôn và điểm dừng yên tĩnh.",
@@ -135,7 +129,7 @@ export const STAGE1_SECONDARY_POOL: readonly Stage1CategoryDefinition[] = [
   {
     key: "Đà Lạt",
     title: "Đà Lạt",
-    href: buildCategoryHref(),
+    href: buildCategoryHref("Đà Lạt"),
     accent: "dalat",
     eyebrow: "Phố núi sương lạnh",
     summary: "Lộ trình săn mây, cà phê đồi thông và những khúc cua dịu mắt quanh thành phố.",
@@ -150,7 +144,7 @@ export const STAGE1_SECONDARY_POOL: readonly Stage1CategoryDefinition[] = [
   {
     key: "Chill",
     title: "Chill",
-    href: buildCategoryHref("Hẹn hò & Chill"),
+    href: buildCategoryHref("Chill"),
     accent: "chill",
     eyebrow: "Chậm rãi · Nhẹ nhàng",
     summary: "Những cung đường thoáng và góc dừng êm ái để thư giãn cuối ngày.",

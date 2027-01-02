@@ -4,25 +4,34 @@ export type CommunityCategory =
   | "Tất cả"
   | "Road trip"
   | "Hẹn hò & Chill"
+  | "Hẹn hò"
+  | "Chill"
   | "Nhóm bạn"
   | "Tránh mưa"
-  | "Cuối tuần";
+  | "Cuối tuần"
+  | "Đà Lạt";
 
 export const COMMUNITY_CATEGORIES: readonly CommunityCategory[] = [
   "Tất cả",
   "Road trip",
   "Hẹn hò & Chill",
+  "Hẹn hò",
+  "Chill",
   "Nhóm bạn",
   "Tránh mưa",
   "Cuối tuần",
+  "Đà Lạt",
 ];
 
 export const PUBLISH_CATEGORIES: readonly Exclude<CommunityCategory, "Tất cả">[] = [
   "Road trip",
   "Hẹn hò & Chill",
+  "Hẹn hò",
+  "Chill",
   "Nhóm bạn",
   "Tránh mưa",
   "Cuối tuần",
+  "Đà Lạt",
 ];
 
 export const SUGGESTED_COMMUNITY_TAGS: readonly string[] = [

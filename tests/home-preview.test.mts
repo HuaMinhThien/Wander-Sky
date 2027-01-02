@@ -174,12 +174,26 @@ test("stage1Categories pins Road trip, samples 4 distinct cards from 6-item pool
     assert.ok(def.images.length >= 2, `${def.key} should map multiple cover images`);
     assert.equal(def.eyebrow.includes("Ưu tiên mái che"), false);
     assert.equal(def.summary.includes("Ưu tiên mái che"), false);
+    assert.ok(
+      COMMUNITY_CATEGORIES.includes(def.key),
+      `${def.key} must be a supported Community category filter`
+    );
+    assert.equal(
+      def.href,
+      `/community?category=${encodeURIComponent(def.key)}`,
+      `${def.key} must link to its own exact /community?category= filter`
+    );
     for (const imgPath of def.images) {
       assert.ok(imgPath.startsWith("/img-thumbnail/"), `${imgPath} must live in public/img-thumbnail`);
       const fullPath = join(publicDir, imgPath.replace(/^\//, ""));
       assert.equal(existsSync(fullPath), true, `missing asset on disk: ${imgPath}`);
     }
   }
+  assert.equal(
+    new Set(allDefs.map((d) => d.href)).size,
+    allDefs.length,
+    "every Stage 1 category card must target a distinct /community filter URL"
+  );
 
   // Deterministic SSR initial selection
   const initialA = getDefaultStage1Cards();
