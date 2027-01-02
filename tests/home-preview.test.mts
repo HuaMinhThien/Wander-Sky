@@ -7,46 +7,7 @@ import {
   rankAndDedupePlaces,
 } from "../src/components/home-preview/placeUtils.ts";
 import { getWaypointArrivalTransition } from "../src/components/home-preview/waypointArrival.ts";
-import {
-  isCtaVideoPlaybackEligible,
-  syncCtaVideoPlayback,
-} from "../src/components/home-preview/ctaVideoPlayback.ts";
 import type { PlaceSearchResult } from "../src/types/trip.ts";
-
-test("CTA video eligibility tracks viewport and document visibility transitions", () => {
-  const conditions = { mediaAllowed: true, isIntersecting: false, isDocumentVisible: true };
-  assert.equal(isCtaVideoPlaybackEligible(conditions), false);
-  assert.equal(isCtaVideoPlaybackEligible({ ...conditions, isIntersecting: true }), true);
-  assert.equal(
-    isCtaVideoPlaybackEligible({ ...conditions, isIntersecting: true, isDocumentVisible: false }),
-    false
-  );
-  assert.equal(
-    isCtaVideoPlaybackEligible({ ...conditions, mediaAllowed: false, isIntersecting: true }),
-    false,
-    "mobile, save-data, and reduced-motion settings keep the poster fallback"
-  );
-});
-
-test("CTA video playback pauses and resets offscreen, then resumes muted", async () => {
-  const calls: string[] = [];
-  const video = {
-    muted: false,
-    currentTime: 5.25,
-    pause: () => calls.push("pause"),
-    play: async () => {
-      calls.push("play");
-    },
-  };
-
-  syncCtaVideoPlayback(video, false);
-  assert.deepEqual(calls, ["pause"]);
-  assert.equal(video.currentTime, 0);
-
-  await syncCtaVideoPlayback(video, true);
-  assert.equal(video.muted, true);
-  assert.deepEqual(calls, ["pause", "play"]);
-});
 
 test("waypoint arrival announces once when a leg first becomes reached", () => {
   const beforeArrival = getWaypointArrivalTransition(false, false, false, "Đà Lạt");
@@ -262,25 +223,39 @@ test("home-preview uses existing web assets, alternating route markers, and redu
   assert.match(css, /\.hp-hero-photo/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.hp-hero-photo/);
 
-  // Final CTA uses silent looping video with poster/static fallback for mobile, data-saver, and reduced motion
+  // Final CTA uses a pure SVG/CSS camping roadtrip loop with tree wipes, mobile detail reduction, and reduced-motion static state
+  const roadtripTsx = readFileSync(
+    new URL("../src/components/home-preview/CampingRoadtripLoop.tsx", import.meta.url),
+    "utf8"
+  );
   const ctaBlock = tsx.match(/\{\/\* SECTION 5: CLOSING CTA \*\/\}[\s\S]*?<\/section>/)?.[0] ?? "";
-  assert.ok(ctaBlock.includes("/videos/home-preview-cta-loop.mp4"));
-  assert.ok(ctaBlock.includes("/images/home-preview-cta-poster.webp"));
+  assert.ok(ctaBlock.includes("<CampingRoadtripLoop isActive={isCtaLoopActive} />"));
+  assert.equal(ctaBlock.includes("<video"), false);
+  assert.equal(ctaBlock.includes("home-preview-cta-loop.mp4"), false);
+  assert.equal(ctaBlock.includes("home-preview-cta-poster.webp"), false);
   assert.equal(ctaBlock.includes("bg-today-large.svg"), false);
   assert.match(ctaBlock, /className="hp-cta-media"\s+aria-hidden="true"/);
-  assert.match(ctaBlock, /<img[\s\S]*?alt=""[\s\S]*?className="hp-cta-poster"/);
-  assert.match(ctaBlock, /<video[\s\S]*?autoPlay[\s\S]*?muted[\s\S]*?loop[\s\S]*?playsInline/);
-  assert.match(ctaBlock, /aria-hidden="true"/);
   assert.match(ctaBlock, /className="hp-cta-scrim"/);
-  assert.match(tsx, /saveData/);
-  assert.match(tsx, /mqReduced\.matches/);
-  assert.match(tsx, /mqMobile\.matches/);
+  assert.match(tsx, /const isCtaLoopActive = isCtaIntersecting && isDocumentVisible && !prefersReducedMotion;/);
   assert.match(tsx, /new IntersectionObserver/);
   assert.match(tsx, /document\.visibilityState === "visible"/);
-  assert.match(tsx, /syncCtaVideoPlayback\(video, shouldPlayCtaVideo\)/);
+  assert.match(tsx, /prefers-reduced-motion:\s*reduce/);
+
+  // Ordered scenes: Coast -> Mountains -> Sunset -> Starry Night
+  const sceneOrder = Array.from(roadtripTsx.matchAll(/data-scene="([^"]+)"/g)).map((m) => m[1]);
+  assert.deepEqual(sceneOrder, ["coast", "mountains", "sunset", "night"]);
+  assert.match(roadtripTsx, /className="hp-rt-wipe"/);
+  assert.match(roadtripTsx, /className="hp-rt-camper"/);
+  assert.match(roadtripTsx, /className="hp-rt-road"/);
+  assert.match(roadtripTsx, /data-active=\{isActive \? "true" : "false"\}/);
+  assert.equal(roadtripTsx.includes("<mask"), false, "crescent moon should use a plain path instead of SVG mask");
+
   assert.match(css, /\.hp-cta-scrim/);
-  assert.match(css, /@media \(max-width: 760px\)[\s\S]*\.hp-cta-video\s*\{\s*display:\s*none !important;/);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.hp-cta-video\s*\{\s*display:\s*none !important;/);
+  assert.match(css, /\.hp-roadtrip\[data-active="true"\] \.hp-rt-scene-coast/);
+  assert.match(css, /@keyframes hpRtTreeWipe/);
+  assert.match(css, /@media \(max-width: 760px\)[\s\S]*\.hp-rt-detail-secondary/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.hp-rt-scene-coast[\s\S]*opacity:\s*1 !important;/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.hp-rt-wipe[\s\S]*display:\s*none !important;/);
 
   // Stage 4: balanced 2-column cards, sample route + secondary chips, weather preview + 3 labels, static labels, and subtle border-draw motion
   const stage4Block = tsx.match(/\{\/\* SECTION 4: EXPLORE & QUICK WEATHER \*\/\}[\s\S]*?<\/section>/)?.[0] ?? "";
