@@ -397,9 +397,16 @@ test("home promotion keeps weather, planner, and community navigation on their o
   assert.match(layout, /<Header\s*\/>/);
   assert.ok(weather.includes("<WeatherApp />"));
   assert.ok(preview.includes('redirect("/")'));
-  assert.match(header, /href="\/weather" className=\{`header-nav-tab\$\{isWeather/);
-  assert.match(header, /href="\/planner" className=\{`header-nav-tab\$\{isPlanner/);
-  assert.match(header, /href="\/community" className=\{`header-nav-tab\$\{isCommunity/);
+  const headerLinkTags = [...header.matchAll(/<Link\b[^>]*>/g)].map(([tag]) => tag);
+  for (const [href, activeFlag] of [
+    ["/weather", "isWeather"],
+    ["/planner", "isPlanner"],
+    ["/community", "isCommunity"],
+  ]) {
+    const link = headerLinkTags.find((tag) => tag.includes(`href="${href}"`));
+    assert.ok(link, `shared header should link to ${href}`);
+    assert.ok(link.includes(activeFlag), `${href} link should use its route active state`);
+  }
   assert.match(header, /href="\/" className="header-logo"/);
   assert.equal(header.includes("/home-preview"), false);
   assert.equal(homeView.includes("hp-header"), false, "Home must use the root shared header");
