@@ -20,6 +20,7 @@ import {
 import { searchLocations } from "@/services/weatherApi";
 import { getWaypointArrivalTransition } from "@/components/home-preview/waypointArrival";
 import { CampingRoadtripLoop } from "@/components/home-preview/CampingRoadtripLoop";
+import { PUBLISH_CATEGORIES, type CommunityCategory } from "@/types/community";
 import type { PlaceSearchResult, TransportMode } from "@/types/trip";
 import { TRANSPORT_LABELS } from "@/utils/tripGeometry";
 
@@ -31,50 +32,210 @@ const MODES: readonly TransportMode[] = ["car", "motorbike", "bike", "walk"];
 const TIME_PRESETS = ["05:30", "06:30", "08:00", "10:00", "14:00", "17:30"] as const;
 const WEEKDAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"] as const;
 
-const ROUTE_INSPIRATIONS = [
-  {
-    id: "tam-dao",
-    title: "Một ngày trốn phố",
-    from: "Hà Nội",
-    to: "Tam Đảo",
-    tag: "Cuối tuần · Đồi núi",
-    summary: "Đường đèo thoáng, tiện so sánh nhiệt độ trước khi lên đỉnh.",
-    image: "/img-thumbnail/tab2.png",
-    imageAlt: "Giao diện bản đồ lập lộ trình Wander Sky trên OpenStreetMap",
-    imagePosition: "78% 52%",
+type PublishCategory = (typeof PUBLISH_CATEGORIES)[number];
+type Stage1Accent = "roadtrip" | "chill" | "rain" | "friends" | "weekend";
+
+interface Stage1CategoryMeta {
+  slot: "featured" | "wide-top" | "compact-top" | "compact-bottom" | "wide-bottom";
+  accent: Stage1Accent;
+  eyebrow: string;
+  summary: string;
+  weatherIcon: string;
+  weatherLabel: string;
+  image: string;
+  imagePosition: string;
+}
+
+const STAGE1_CATEGORY_META: Record<PublishCategory, Stage1CategoryMeta> = {
+  "Road trip": {
+    slot: "featured",
+    accent: "roadtrip",
+    eyebrow: "Nổi bật · Cung đường dài",
+    summary:
+      "Nhiều điểm dừng nối tiếp trên cùng một tuyến, tiện theo dõi mây, gió và nhiệt độ theo từng chặng.",
     weatherIcon: "/images/icon-partly-cloudy.webp",
-    weatherLabel: "Xem mây & gió",
-    accent: "mountain",
+    weatherLabel: "Dọc tuyến",
+    image: "/images/home-preview-hero-v4.webp",
+    imagePosition: "52% 62%",
   },
-  {
-    id: "hai-van",
-    title: "Theo gió qua đèo ra biển",
-    from: "Đà Nẵng",
-    to: "Hội An",
-    tag: "Road trip · Ven biển",
-    summary: "Gom các điểm dừng ven biển để canh khung giờ nắng dịu hơn.",
-    image: "/img-thumbnail/tab3.png",
-    imageAlt: "Giao diện khám phá lộ trình cộng đồng Wander Sky",
-    imagePosition: "50% 66%",
+  "Hẹn hò & Chill": {
+    slot: "wide-top",
+    accent: "chill",
+    eyebrow: "Nhẹ nhàng · Hoàng hôn",
+    summary: "Chọn khung giờ nắng dịu, quán ngắm trời và điểm dừng êm ái.",
     weatherIcon: "/images/icon-sunny.webp",
     weatherLabel: "Canh giờ nắng",
-    accent: "coast",
+    image: "/img-thumbnail/tab3.png",
+    imagePosition: "28% 82%",
   },
-  {
-    id: "cau-dat",
-    title: "Cà phê cao nguyên",
-    from: "Đà Lạt",
-    to: "Cầu Đất",
-    tag: "Hẹn hò & Chill",
-    summary: "Chọn quán trong nhà hoặc ngoài trời tùy xác suất mưa theo giờ.",
-    image: "/img-thumbnail/tab1.png",
-    imageAlt: "Giao diện dự báo thời tiết 24 giờ và 7 ngày của Wander Sky",
-    imagePosition: "32% 38%",
-    weatherIcon: "/images/icon-overcast.webp",
+  "Tránh mưa": {
+    slot: "compact-top",
+    accent: "rain",
+    eyebrow: "Ưu tiên mái che",
+    summary: "Gom quán cà phê và không gian trong nhà khi trời trở mưa.",
+    weatherIcon: "/images/icon-rain.webp",
     weatherLabel: "Theo dõi mưa",
-    accent: "highland",
+    image: "/img-thumbnail/tab1.png",
+    imagePosition: "22% 24%",
   },
-] as const;
+  "Nhóm bạn": {
+    slot: "compact-bottom",
+    accent: "friends",
+    eyebrow: "Đi cùng nhau",
+    summary: "Lịch trình dễ chia điểm hẹn, canh giờ gặp thuận tiện.",
+    weatherIcon: "/images/icon-partly-cloudy.webp",
+    weatherLabel: "Theo giờ hẹn",
+    image: "/img-thumbnail/tab2.png",
+    imagePosition: "76% 52%",
+  },
+  "Cuối tuần": {
+    slot: "wide-bottom",
+    accent: "weekend",
+    eyebrow: "Đổi gió 1–2 ngày",
+    summary: "Chuyến đi ngắn gần phố, canh sẵn thời tiết đẹp để xuất phát.",
+    weatherIcon: "/images/icon-sunny.webp",
+    weatherLabel: "Trọn cuối tuần",
+    image: "/img-thumbnail/tab3.png",
+    imagePosition: "78% 36%",
+  },
+};
+
+const STAGE1_CATEGORY_ORDER: readonly PublishCategory[] = [
+  "Road trip",
+  "Hẹn hò & Chill",
+  "Tránh mưa",
+  "Nhóm bạn",
+  "Cuối tuần",
+];
+
+function buildCommunityCategoryHref(category: CommunityCategory): string {
+  if (category === "Tất cả") return "/community";
+  return `/community?category=${encodeURIComponent(category)}`;
+}
+
+const STAGE1_CATEGORIES = STAGE1_CATEGORY_ORDER.filter((cat) =>
+  PUBLISH_CATEGORIES.includes(cat)
+).map((category) => ({
+  category,
+  href: buildCommunityCategoryHref(category),
+  ...STAGE1_CATEGORY_META[category],
+}));
+
+function CategoryMotif({ accent }: { accent: Stage1Accent }) {
+  if (accent === "roadtrip") {
+    return (
+      <svg
+        className="hp-cat-motif hp-cat-motif-roadtrip"
+        viewBox="0 0 420 260"
+        fill="none"
+        preserveAspectRatio="xMaxYMin slice"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path
+          className="hp-motif-contour"
+          d="M170 148 C 228 112, 276 134, 326 88 C 362 56, 392 64, 434 38"
+        />
+        <path
+          className="hp-motif-contour hp-motif-contour-soft"
+          d="M196 172 C 254 136, 298 156, 348 110 C 380 80, 404 86, 436 66"
+        />
+        <path
+          className="hp-motif-route"
+          d="M214 146 C 258 106, 296 126, 336 88 C 362 64, 382 62, 396 48"
+        />
+        <circle className="hp-motif-pin" cx="214" cy="146" r="4.5" />
+        <circle className="hp-motif-pin" cx="336" cy="88" r="5" />
+        <circle className="hp-motif-pin hp-motif-pin-end" cx="396" cy="48" r="5.5" />
+        <circle className="hp-motif-halo" cx="396" cy="48" r="12" />
+      </svg>
+    );
+  }
+  if (accent === "chill") {
+    return (
+      <svg
+        className="hp-cat-motif hp-cat-motif-chill"
+        viewBox="0 0 320 180"
+        fill="none"
+        preserveAspectRatio="xMaxYMin slice"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <circle className="hp-motif-sun-ring" cx="264" cy="72" r="40" />
+        <circle className="hp-motif-sun-ring hp-motif-ring-outer" cx="264" cy="72" r="64" />
+        <path
+          className="hp-motif-wave"
+          d="M156 126 Q 214 106, 268 122 T 326 112"
+        />
+      </svg>
+    );
+  }
+  if (accent === "rain") {
+    return (
+      <svg
+        className="hp-cat-motif hp-cat-motif-rain"
+        viewBox="0 0 240 180"
+        fill="none"
+        preserveAspectRatio="xMaxYMin slice"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <line className="hp-motif-streak" x1="146" y1="8" x2="128" y2="46" />
+        <line className="hp-motif-streak hp-motif-streak-soft" x1="184" y1="12" x2="164" y2="54" />
+        <line className="hp-motif-streak" x1="218" y1="22" x2="196" y2="68" />
+        <line className="hp-motif-streak hp-motif-streak-soft" x1="168" y1="62" x2="148" y2="102" />
+        <line className="hp-motif-streak" x1="210" y1="74" x2="190" y2="112" />
+        <path
+          className="hp-motif-shelter"
+          d="M148 118 A 38 26 0 0 1 224 118"
+        />
+      </svg>
+    );
+  }
+  if (accent === "friends") {
+    return (
+      <svg
+        className="hp-cat-motif hp-cat-motif-friends"
+        viewBox="0 0 240 180"
+        fill="none"
+        preserveAspectRatio="xMaxYMin slice"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path
+          className="hp-motif-link"
+          d="M142 98 L 178 68 L 214 84 L 224 48"
+        />
+        <circle className="hp-motif-node-ring" cx="178" cy="68" r="15" />
+        <circle className="hp-motif-node" cx="142" cy="98" r="4" />
+        <circle className="hp-motif-node hp-motif-node-hub" cx="178" cy="68" r="5" />
+        <circle className="hp-motif-node" cx="214" cy="84" r="4" />
+        <circle className="hp-motif-node" cx="224" cy="48" r="4" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      className="hp-cat-motif hp-cat-motif-weekend"
+      viewBox="0 0 320 180"
+      fill="none"
+      preserveAspectRatio="xMaxYMin slice"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <circle className="hp-motif-dawn" cx="262" cy="68" r="28" />
+      <path
+        className="hp-motif-ridge-back"
+        d="M148 134 L 194 92 L 236 118 L 278 78 L 320 108 L 320 180 L 148 180 Z"
+      />
+      <path
+        className="hp-motif-ridge-front"
+        d="M174 150 L 224 114 L 266 138 L 304 108 L 320 120 L 320 180 L 174 180 Z"
+      />
+      <path className="hp-motif-trail" d="M188 128 C 228 112, 260 122, 300 94" />
+    </svg>
+  );
+}
 
 const STORY_STEPS = [
   {
@@ -1891,71 +2052,83 @@ export function HomePreview() {
         />
       </div>
 
-      {/* SECTION 1: JOURNEY INSPIRATIONS */}
+      {/* SECTION 1: COMMUNITY TRIP-TOPIC CATEGORIES */}
       <section className="hp-section" id="journeys" inert={isMobileModal}>
         <div className="hp-container">
           <div className="hp-section-head">
             <div>
               <span className="hp-eyebrow" data-hp-text-reveal="">
-                CHẶNG 01 · CẢM HỨNG LỘ TRÌNH
+                CHẶNG 01 · CHỦ ĐỀ CỘNG ĐỒNG
               </span>
               <h2 data-hp-text-reveal="" style={{ ["--hp-delay" as string]: "70ms" }}>
                 Chuyến đi mẫu, cảm hứng thật.
               </h2>
               <p data-hp-text-reveal="" style={{ ["--hp-delay" as string]: "140ms" }}>
-                Tham khảo các ý tưởng hành trình phổ biến rồi mở Cộng đồng để chọn mẫu thực tế
-                làm điểm bắt đầu.
+                Chọn đúng chủ đề trong Cộng đồng để lọc các lộ trình thực tế đã được chia sẻ
+                kèm thời tiết theo từng chặng.
               </p>
             </div>
             <Link className="hp-text-link" href="/community" data-hp-reveal="">
-              Xem cộng đồng <span aria-hidden="true">↗</span>
+              Xem tất cả chủ đề <span aria-hidden="true">↗</span>
             </Link>
           </div>
 
-          <div className="hp-route-grid">
-            {ROUTE_INSPIRATIONS.map((route, idx) => (
-              <Link
-                href="/community"
-                key={route.id}
-                className={`hp-route-card hp-route-${route.accent}`}
-                data-hp-reveal=""
-                style={{ ["--hp-delay" as string]: `${idx * 70}ms` }}
-              >
-                <div className="hp-card-media">
-                  <img
-                    src={route.image}
-                    alt={route.imageAlt}
-                    loading="lazy"
-                    style={{ objectPosition: route.imagePosition }}
-                  />
-                  <div className="hp-card-scrim" aria-hidden="true" />
-                  <div className="hp-card-top">
-                    <span className="hp-card-index">0{idx + 1}</span>
-                    <span className="hp-card-weather">
-                      <img src={route.weatherIcon} alt="" width={22} height={22} />
-                      {route.weatherLabel}
-                    </span>
-                  </div>
-                  <svg className="hp-card-route-svg" viewBox="0 0 260 60" aria-hidden="true">
-                    <path d="M18 44 C 82 10, 165 52, 242 18" />
-                    <circle cx="18" cy="44" r="4.5" />
-                    <circle cx="242" cy="18" r="4.5" />
-                  </svg>
-                </div>
-                <div className="hp-card-body">
-                  <span className="hp-card-tag">{route.tag}</span>
-                  <h3>{route.title}</h3>
-                  <p className="hp-card-path">
-                    {route.from} <span aria-hidden="true">→</span> {route.to}
-                  </p>
-                  <p className="hp-card-desc">{route.summary}</p>
-                  <span className="hp-card-cta">
-                    Khám phá trong cộng đồng <span aria-hidden="true">↗</span>
-                  </span>
-                </div>
-              </Link>
-            ))}
-          </div>
+          <ul
+            className="hp-cat-bento"
+            aria-label="Các chủ đề lộ trình trong Cộng đồng"
+          >
+            {STAGE1_CATEGORIES.map((item, idx) => {
+              const isFeatured = item.slot === "featured";
+              return (
+                <li
+                  key={item.category}
+                  className={`hp-cat-item hp-cat-slot-${item.slot}`}
+                  data-hp-reveal=""
+                  style={{ ["--hp-delay" as string]: `${idx * 65}ms` }}
+                >
+                  <Link
+                    href={item.href}
+                    className={`hp-cat-card hp-cat-${item.accent}${isFeatured ? " is-featured" : ""}`}
+                    aria-label={`${item.category} — ${item.summary} Mở trong Cộng đồng`}
+                  >
+                    <div className="hp-cat-bg" aria-hidden="true">
+                      <img
+                        src={item.image}
+                        alt=""
+                        loading="lazy"
+                        className="hp-cat-img"
+                        style={{ objectPosition: item.imagePosition }}
+                      />
+                      <div className="hp-cat-scrim" />
+                      <CategoryMotif accent={item.accent} />
+                    </div>
+
+                    <div className="hp-cat-content">
+                      <div className="hp-cat-top">
+                        <span className="hp-cat-index" aria-hidden="true">
+                          0{idx + 1}
+                        </span>
+                        <span className="hp-cat-weather">
+                          <img src={item.weatherIcon} alt="" width={20} height={20} />
+                          {item.weatherLabel}
+                        </span>
+                      </div>
+
+                      <div className="hp-cat-bottom">
+                        <span className="hp-cat-eyebrow">{item.eyebrow}</span>
+                        <h3>{item.category}</h3>
+                        <p className="hp-cat-desc">{item.summary}</p>
+                        <span className="hp-cat-cta">
+                          {isFeatured ? "Khám phá lộ trình" : "Xem lộ trình"}
+                          <span className="hp-cat-arrow" aria-hidden="true">↗</span>
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       </section>
 

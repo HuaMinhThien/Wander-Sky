@@ -216,7 +216,11 @@ function resolveStopWeatherPreview(
   return { byStopIndex, unmatched };
 }
 
-export function CommunityFeed() {
+interface CommunityFeedProps {
+  initialCategory?: CommunityCategory;
+}
+
+export function CommunityFeed({ initialCategory = "Tất cả" }: CommunityFeedProps) {
   const router = useRouter();
   const [routes, setRoutes] = useState<CommunityRoute[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -225,7 +229,11 @@ export function CommunityFeed() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [activeCategory, setActiveCategory] = useState<CommunityCategory>("Tất cả");
+  const [activeCategory, setActiveCategory] = useState<CommunityCategory>(initialCategory);
+
+  useEffect(() => {
+    setActiveCategory(initialCategory);
+  }, [initialCategory]);
   const [sortBy, setSortBy] = useState<CommunitySortOption>("most_liked");
   const [scopeFilter, setScopeFilter] = useState<"all" | "bookmarked" | "mine">("all");
   const [previewRoute, setPreviewRoute] = useState<CommunityRoute | null>(null);

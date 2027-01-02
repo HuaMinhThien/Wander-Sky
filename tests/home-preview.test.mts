@@ -7,6 +7,7 @@ import {
   rankAndDedupePlaces,
 } from "../src/components/home-preview/placeUtils.ts";
 import { getWaypointArrivalTransition } from "../src/components/home-preview/waypointArrival.ts";
+import { PUBLISH_CATEGORIES, COMMUNITY_CATEGORIES } from "../src/types/community.ts";
 import type { PlaceSearchResult } from "../src/types/trip.ts";
 
 test("waypoint arrival announces once when a leg first becomes reached", () => {
@@ -160,13 +161,43 @@ test("home-preview uses existing web assets, alternating route markers, and redu
     "utf8"
   );
 
-  // Route inspiration cards use real product screenshots instead of bg-today-large.svg
-  const routeBlock = tsx.match(/const ROUTE_INSPIRATIONS = \[[\s\S]*?\] as const;/)?.[0] ?? "";
-  assert.ok(routeBlock.length > 0);
-  assert.equal(routeBlock.includes("bg-today-large.svg"), false);
-  assert.ok(routeBlock.includes("/img-thumbnail/tab1.png"));
-  assert.ok(routeBlock.includes("/img-thumbnail/tab2.png"));
-  assert.ok(routeBlock.includes("/img-thumbnail/tab3.png"));
+  // Stage 1 uses exact PUBLISH_CATEGORIES from src/types/community.ts in a varied bento grid with trusted in-repo assets
+  assert.ok(tsx.includes('import { PUBLISH_CATEGORIES, type CommunityCategory } from "@/types/community"'));
+  const stage1MetaBlock =
+    tsx.match(/const STAGE1_CATEGORY_META:[\s\S]*?\n\};/)?.[0] ?? "";
+  assert.ok(stage1MetaBlock.length > 0, "STAGE1_CATEGORY_META should be defined");
+  assert.equal(stage1MetaBlock.includes("bg-today-large.svg"), false);
+  for (const cat of PUBLISH_CATEGORIES) {
+    assert.ok(stage1MetaBlock.includes(`"${cat}":`), `missing Stage 1 metadata for ${cat}`);
+  }
+  assert.equal(stage1MetaBlock.includes('"Tất cả":'), false, '"Tất cả" is a filter chip, not a trip topic category');
+  assert.ok(stage1MetaBlock.includes("/images/home-preview-hero-v4.webp"));
+  assert.ok(stage1MetaBlock.includes("/img-thumbnail/tab1.png"));
+  assert.ok(stage1MetaBlock.includes("/img-thumbnail/tab2.png"));
+  assert.ok(stage1MetaBlock.includes("/img-thumbnail/tab3.png"));
+  assert.equal(tsx.includes("ROUTE_INSPIRATIONS"), false, "old ROUTE_INSPIRATIONS should be replaced");
+  assert.match(tsx, /function buildCommunityCategoryHref/);
+  assert.match(tsx, /\/community\?category=\$\{encodeURIComponent\(category\)\}/);
+
+  const stage1Block = tsx.match(/\{\/\* SECTION 1: COMMUNITY TRIP-TOPIC CATEGORIES \*\/\}[\s\S]*?<\/section>/)?.[0] ?? "";
+  assert.ok(stage1Block.includes('id="journeys"'));
+  assert.ok(stage1Block.includes("hp-cat-bento"));
+  assert.ok(stage1Block.includes("<CategoryMotif accent={item.accent} />"));
+  assert.match(stage1Block, /href="\/community"[\s\S]*?Xem tất cả chủ đề/);
+  assert.match(css, /\.hp-cat-bento\s*\{[\s\S]*?grid-template-columns:\s*repeat\(12,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(css, /\.hp-cat-slot-featured\s*\{[\s\S]*?grid-column:\s*1 \/ span 5;[\s\S]*?grid-row:\s*1 \/ span 2;/);
+  assert.match(css, /main\.home-preview a\.hp-cat-card:focus-visible/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.hp-cat-card:hover/);
+
+  // /community page safely parses ?category= against COMMUNITY_CATEGORIES
+  const communityPage = readFileSync(
+    new URL("../src/app/community/page.tsx", import.meta.url),
+    "utf8"
+  );
+  assert.ok(communityPage.includes("COMMUNITY_CATEGORIES"));
+  assert.ok(communityPage.includes("resolveInitialCategory"));
+  assert.ok(communityPage.includes("initialCategory={initialCategory}"));
+  assert.ok(COMMUNITY_CATEGORIES.includes("Tất cả"));
 
   // Alternating left/right/center route markers
   assert.match(tsx, /markerSide:\s*"left"/);
