@@ -2571,19 +2571,18 @@ main.home-preview .hp-bento-card:focus-within::before {
   background: #08112e;
 }
 
-/* Camping roadtrip 2D SVG/CSS loop (24s seamless: Coast -> Mountains -> Sunset -> Night -> Coast) */
+/* Camping roadtrip 2D SVG/CSS loop (28s seamless, 7s per scene: Coast -> Mountains -> Sunset -> Night -> Coast)
+ * Animations and will-change hints are only attached while data-active="true" (in viewport, tab visible, motion allowed),
+ * so offscreen/hidden/reduced-motion states keep zero active animations, zero extra GPU layers, and reset cleanly to Coast 0%.
+ */
 .hp-roadtrip {
-  --hp-rt-duration: 24s;
-  --hp-rt-delay: -1.8s;
+  --hp-rt-duration: 28s;
   position: absolute;
   inset: 0;
   overflow: hidden;
   background: #0a2038;
   pointer-events: none;
-}
-
-.hp-roadtrip[data-paused="true"] * {
-  animation-play-state: paused !important;
+  contain: strict;
 }
 
 .hp-rt-scenes {
@@ -2596,110 +2595,133 @@ main.home-preview .hp-bento-card:focus-within::before {
   position: absolute;
   inset: 0;
   opacity: 0;
-  will-change: opacity;
 }
 
-.hp-rt-scene-svg {
+.hp-rt-scene-svg,
+.hp-rt-layer-svg {
   width: 100%;
   height: 100%;
   display: block;
 }
 
+.hp-rt-layer-svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 .hp-rt-scene-coast {
   opacity: 1;
-  animation: hpRtSceneCoast var(--hp-rt-duration) steps(1, end) var(--hp-rt-delay) infinite;
 }
 
-.hp-rt-scene-mountains {
-  animation: hpRtSceneMountains var(--hp-rt-duration) steps(1, end) var(--hp-rt-delay) infinite;
+.hp-roadtrip[data-active="true"] .hp-rt-scene {
+  will-change: opacity;
 }
 
-.hp-rt-scene-sunset {
-  animation: hpRtSceneSunset var(--hp-rt-duration) steps(1, end) var(--hp-rt-delay) infinite;
+.hp-roadtrip[data-active="true"] .hp-rt-scene-coast {
+  animation: hpRtSceneCoast var(--hp-rt-duration) steps(1, end) infinite;
 }
 
-.hp-rt-scene-night {
-  animation: hpRtSceneNight var(--hp-rt-duration) steps(1, end) var(--hp-rt-delay) infinite;
+.hp-roadtrip[data-active="true"] .hp-rt-scene-mountains {
+  animation: hpRtSceneMountains var(--hp-rt-duration) steps(1, end) infinite;
 }
 
+.hp-roadtrip[data-active="true"] .hp-rt-scene-sunset {
+  animation: hpRtSceneSunset var(--hp-rt-duration) steps(1, end) infinite;
+}
+
+.hp-roadtrip[data-active="true"] .hp-rt-scene-night {
+  animation: hpRtSceneNight var(--hp-rt-duration) steps(1, end) infinite;
+}
+
+/* Swap points sit dead-center behind the giant wipe tree (22.1%, 47.1%, 72.1%, 97.1%).
+ * Every scene gets exact equal 7.0s pacing (5.38s clear + 1.62s tree wipe) with zero negative delay.
+ */
 @keyframes hpRtSceneCoast {
   0% { opacity: 1; }
-  25% { opacity: 0; }
-  100% { opacity: 0; }
+  22.1% { opacity: 0; }
+  97.1% { opacity: 1; }
+  100% { opacity: 1; }
 }
 
 @keyframes hpRtSceneMountains {
   0% { opacity: 0; }
-  25% { opacity: 1; }
-  50% { opacity: 0; }
+  22.1% { opacity: 1; }
+  47.1% { opacity: 0; }
   100% { opacity: 0; }
 }
 
 @keyframes hpRtSceneSunset {
   0% { opacity: 0; }
-  50% { opacity: 1; }
-  75% { opacity: 0; }
+  47.1% { opacity: 1; }
+  72.1% { opacity: 0; }
   100% { opacity: 0; }
 }
 
 @keyframes hpRtSceneNight {
   0% { opacity: 0; }
-  75% { opacity: 1; }
+  72.1% { opacity: 1; }
+  97.1% { opacity: 0; }
   100% { opacity: 0; }
 }
 
-/* Subtle ambient scene details */
-.hp-rt-clouds {
-  animation: hpRtDrift 18s linear infinite;
-}
-
-.hp-rt-waves {
-  animation: hpRtWaveShift 6s ease-in-out infinite alternate;
-}
-
-.hp-rt-stars-a {
-  animation: hpRtTwinkle 3.6s ease-in-out infinite alternate;
-}
-
-.hp-rt-stars-b {
-  animation: hpRtTwinkle 4.4s ease-in-out -1.7s infinite alternate;
-}
-
+/* Subtle ambient scene details (depth hierarchy: clouds ~3 px/s << trees ~55 px/s << road ~89 px/s) */
 .hp-rt-shooting-star {
   opacity: 0;
-  animation: hpRtShootingStar 6s ease-out var(--hp-rt-delay) infinite;
+}
+
+.hp-roadtrip[data-active="true"] .hp-rt-clouds {
+  will-change: transform;
+  animation: hpRtDrift 36s ease-in-out infinite alternate;
+}
+
+.hp-roadtrip[data-active="true"] .hp-rt-waves {
+  will-change: transform;
+  animation: hpRtWaveShift 8s ease-in-out infinite alternate;
+}
+
+.hp-roadtrip[data-active="true"] .hp-rt-stars-a {
+  animation: hpRtTwinkle 4.2s ease-in-out infinite alternate;
+}
+
+.hp-roadtrip[data-active="true"] .hp-rt-stars-b {
+  animation: hpRtTwinkle 5.2s ease-in-out -1.9s infinite alternate;
+}
+
+.hp-roadtrip[data-active="true"] .hp-rt-shooting-star {
+  animation: hpRtShootingStar var(--hp-rt-duration) ease-out infinite;
 }
 
 @keyframes hpRtDrift {
   0% { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(-48px, 0, 0); }
+  100% { transform: translate3d(-110px, 0, 0); }
 }
 
 @keyframes hpRtWaveShift {
   0% { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(-26px, 1px, 0); }
+  100% { transform: translate3d(-22px, 1px, 0); }
 }
 
 @keyframes hpRtTwinkle {
-  0% { opacity: 0.45; }
+  0% { opacity: 0.48; }
   100% { opacity: 1; }
 }
 
 @keyframes hpRtShootingStar {
-  0%, 78% {
+  0%, 79% {
     opacity: 0;
     transform: translate3d(0, 0, 0);
   }
   81% {
-    opacity: 0.9;
+    opacity: 0.88;
   }
-  90%, 100% {
+  86%, 100% {
     opacity: 0;
     transform: translate3d(96px, 44px, 0);
   }
 }
 
-/* Midground passing trees strip */
+/* Midground passing trees strip (~55 px/s, noticeably slower than foreground road) */
 .hp-rt-trees {
   position: absolute;
   left: 0;
@@ -2714,8 +2736,11 @@ main.home-preview .hp-bento-card:focus-within::before {
   display: flex;
   width: 200%;
   height: 100%;
+}
+
+.hp-roadtrip[data-active="true"] .hp-rt-trees-track {
   will-change: transform;
-  animation: hpRtTreesScroll 14s linear infinite;
+  animation: hpRtTreesScroll 22s linear infinite;
 }
 
 .hp-rt-trees-tile {
@@ -2730,7 +2755,7 @@ main.home-preview .hp-bento-card:focus-within::before {
   100% { transform: translate3d(-50%, 0, 0); }
 }
 
-/* Road strip */
+/* Road strip (~89 px/s foreground speed) */
 .hp-rt-road {
   position: absolute;
   left: 0;
@@ -2762,8 +2787,11 @@ main.home-preview .hp-bento-card:focus-within::before {
     rgba(241, 232, 198, 0.72) 0 28px,
     transparent 28px 64px
   );
+}
+
+.hp-roadtrip[data-active="true"] .hp-rt-road-dashes {
   will-change: transform;
-  animation: hpRtRoadScroll 0.85s linear infinite;
+  animation: hpRtRoadScroll 0.72s linear infinite;
 }
 
 @keyframes hpRtRoadScroll {
@@ -2778,45 +2806,84 @@ main.home-preview .hp-bento-card:focus-within::before {
   bottom: 13px;
   width: 118px;
   z-index: 2;
-  will-change: transform;
-  animation: hpRtCamperCruise 6.4s ease-in-out infinite;
 }
 
-.hp-rt-camper-svg {
+.hp-roadtrip[data-active="true"] .hp-rt-camper {
+  will-change: transform;
+  animation: hpRtCamperCruise 7s ease-in-out infinite;
+}
+
+.hp-rt-camper-svg,
+.hp-rt-camper-layer {
   width: 100%;
   height: auto;
   display: block;
   overflow: visible;
 }
 
-.hp-rt-camper-body {
-  animation: hpRtCamperBob 0.55s ease-in-out infinite alternate;
+.hp-rt-camper-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
-.hp-rt-wheel-rear,
+.hp-roadtrip[data-active="true"] .hp-rt-camper-body {
+  will-change: transform;
+  animation: hpRtCamperBob 0.52s ease-in-out infinite alternate;
+}
+
+/* Wheel centers (40, 52) and (95, 52) inside 164x68 viewBox, radius 9 -> 20x20 box */
+.hp-rt-wheel {
+  position: absolute;
+  top: 61.76%;
+  width: 12.2%;
+  height: 29.41%;
+  display: block;
+  pointer-events: none;
+}
+
+.hp-rt-wheel-rear {
+  left: 18.29%;
+}
+
 .hp-rt-wheel-front {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: hpRtWheelSpin 0.68s linear infinite;
+  left: 51.83%;
+}
+
+.hp-roadtrip[data-active="true"] .hp-rt-wheel-rear,
+.hp-roadtrip[data-active="true"] .hp-rt-wheel-front {
+  will-change: transform;
+  animation: hpRtWheelSpin 0.64s linear infinite;
 }
 
 .hp-rt-headlight {
-  opacity: 0.1;
-  animation: hpRtHeadlight var(--hp-rt-duration) steps(1, end) var(--hp-rt-delay) infinite;
+  opacity: 0.12;
+}
+
+.hp-roadtrip[data-active="true"] .hp-rt-headlight {
+  animation: hpRtHeadlight var(--hp-rt-duration) steps(1, end) infinite;
 }
 
 .hp-rt-cabin-glow {
   opacity: 0;
-  animation: hpRtCabinGlow var(--hp-rt-duration) steps(1, end) var(--hp-rt-delay) infinite;
+}
+
+.hp-roadtrip[data-active="true"] .hp-rt-cabin-glow {
+  animation: hpRtCabinGlow var(--hp-rt-duration) steps(1, end) infinite;
 }
 
 .hp-rt-exhaust {
-  animation: hpRtExhaust 1.1s ease-out infinite;
+  opacity: 0;
+}
+
+.hp-roadtrip[data-active="true"] .hp-rt-exhaust {
+  will-change: transform, opacity;
+  animation: hpRtExhaust 1.2s ease-out infinite;
 }
 
 @keyframes hpRtCamperCruise {
   0%, 100% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(16px, 0, 0); }
+  50% { transform: translate3d(14px, 0, 0); }
 }
 
 @keyframes hpRtCamperBob {
@@ -2831,23 +2898,25 @@ main.home-preview .hp-bento-card:focus-within::before {
 
 @keyframes hpRtHeadlight {
   0% { opacity: 0.12; }
-  25% { opacity: 0.28; }
-  50% { opacity: 0.66; }
-  75% { opacity: 0.92; }
+  22.1% { opacity: 0.28; }
+  47.1% { opacity: 0.66; }
+  72.1% { opacity: 0.92; }
+  97.1% { opacity: 0.12; }
   100% { opacity: 0.12; }
 }
 
 @keyframes hpRtCabinGlow {
   0% { opacity: 0; }
-  25% { opacity: 0.12; }
-  50% { opacity: 0.45; }
-  75% { opacity: 0.72; }
+  22.1% { opacity: 0.12; }
+  47.1% { opacity: 0.45; }
+  72.1% { opacity: 0.72; }
+  97.1% { opacity: 0; }
   100% { opacity: 0; }
 }
 
 @keyframes hpRtExhaust {
   0% {
-    opacity: 0.55;
+    opacity: 0.5;
     transform: translate3d(2px, 0, 0) scale(0.75);
   }
   100% {
@@ -2864,10 +2933,13 @@ main.home-preview .hp-bento-card:focus-within::before {
   left: -12%;
   width: 124%;
   z-index: 3;
-  will-change: transform;
   transform: translate3d(calc(100% + 260px), 0, 0);
   visibility: hidden;
-  animation: hpRtTreeWipe var(--hp-rt-duration) linear var(--hp-rt-delay) infinite;
+}
+
+.hp-roadtrip[data-active="true"] .hp-rt-wipe {
+  will-change: transform;
+  animation: hpRtTreeWipe var(--hp-rt-duration) linear infinite;
 }
 
 .hp-rt-wipe-core {
@@ -2903,73 +2975,73 @@ main.home-preview .hp-bento-card:focus-within::before {
 }
 
 @keyframes hpRtTreeWipe {
-  0% {
-    visibility: visible;
-    transform: translate3d(0, 0, 0);
-  }
-  2.8% {
-    visibility: visible;
-    transform: translate3d(calc(-100% - 260px), 0, 0);
-  }
-  2.81%, 22.19% {
+  0%, 19.19% {
     visibility: hidden;
     transform: translate3d(calc(100% + 260px), 0, 0);
   }
-  22.2% {
+  19.2% {
     visibility: visible;
     transform: translate3d(calc(100% + 260px), 0, 0);
+  }
+  22.1% {
+    visibility: visible;
+    transform: translate3d(0, 0, 0);
   }
   25% {
     visibility: visible;
-    transform: translate3d(0, 0, 0);
-  }
-  27.8% {
-    visibility: visible;
     transform: translate3d(calc(-100% - 260px), 0, 0);
   }
-  27.81%, 47.19% {
+  25.01%, 44.19% {
     visibility: hidden;
     transform: translate3d(calc(100% + 260px), 0, 0);
   }
-  47.2% {
+  44.2% {
     visibility: visible;
     transform: translate3d(calc(100% + 260px), 0, 0);
+  }
+  47.1% {
+    visibility: visible;
+    transform: translate3d(0, 0, 0);
   }
   50% {
     visibility: visible;
-    transform: translate3d(0, 0, 0);
-  }
-  52.8% {
-    visibility: visible;
     transform: translate3d(calc(-100% - 260px), 0, 0);
   }
-  52.81%, 72.19% {
+  50.01%, 69.19% {
     visibility: hidden;
     transform: translate3d(calc(100% + 260px), 0, 0);
   }
-  72.2% {
+  69.2% {
     visibility: visible;
     transform: translate3d(calc(100% + 260px), 0, 0);
+  }
+  72.1% {
+    visibility: visible;
+    transform: translate3d(0, 0, 0);
   }
   75% {
     visibility: visible;
-    transform: translate3d(0, 0, 0);
-  }
-  77.8% {
-    visibility: visible;
     transform: translate3d(calc(-100% - 260px), 0, 0);
   }
-  77.81%, 97.19% {
+  75.01%, 94.19% {
     visibility: hidden;
     transform: translate3d(calc(100% + 260px), 0, 0);
   }
-  97.2% {
+  94.2% {
     visibility: visible;
     transform: translate3d(calc(100% + 260px), 0, 0);
   }
-  100% {
+  97.1% {
     visibility: visible;
     transform: translate3d(0, 0, 0);
+  }
+  99.95% {
+    visibility: visible;
+    transform: translate3d(calc(-100% - 260px), 0, 0);
+  }
+  100% {
+    visibility: hidden;
+    transform: translate3d(calc(100% + 260px), 0, 0);
   }
 }
 
@@ -3480,14 +3552,15 @@ main.home-preview :is(a, button, input:not(.hp-place-input):not(.hp-time-input))
     display: none;
   }
 
-  .hp-rt-clouds,
-  .hp-rt-waves,
-  .hp-rt-stars-a,
-  .hp-rt-camper,
-  .hp-rt-camper-body,
-  .hp-rt-wheel-rear,
-  .hp-rt-wheel-front {
+  .hp-roadtrip[data-active="true"] .hp-rt-clouds,
+  .hp-roadtrip[data-active="true"] .hp-rt-waves,
+  .hp-roadtrip[data-active="true"] .hp-rt-stars-a,
+  .hp-roadtrip[data-active="true"] .hp-rt-camper,
+  .hp-roadtrip[data-active="true"] .hp-rt-camper-body,
+  .hp-roadtrip[data-active="true"] .hp-rt-wheel-rear,
+  .hp-roadtrip[data-active="true"] .hp-rt-wheel-front {
     animation: none;
+    will-change: auto;
   }
 
   .hp-rt-trees {
@@ -3495,16 +3568,16 @@ main.home-preview :is(a, button, input:not(.hp-place-input):not(.hp-time-input))
     height: 76px;
   }
 
-  .hp-rt-trees-track {
-    animation-duration: 24s;
+  .hp-roadtrip[data-active="true"] .hp-rt-trees-track {
+    animation-duration: 34s;
   }
 
   .hp-rt-road {
     height: 18px;
   }
 
-  .hp-rt-road-dashes {
-    animation-duration: 1.8s;
+  .hp-roadtrip[data-active="true"] .hp-rt-road-dashes {
+    animation-duration: 1.5s;
   }
 
   .hp-rt-camper {
@@ -3578,6 +3651,7 @@ main.home-preview :is(a, button, input:not(.hp-place-input):not(.hp-time-input))
   .hp-roadtrip,
   .hp-roadtrip * {
     animation: none !important;
+    will-change: auto !important;
   }
 
   .hp-rt-scene {

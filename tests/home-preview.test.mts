@@ -236,9 +236,10 @@ test("home-preview uses existing web assets, alternating route markers, and redu
   assert.equal(ctaBlock.includes("bg-today-large.svg"), false);
   assert.match(ctaBlock, /className="hp-cta-media"\s+aria-hidden="true"/);
   assert.match(ctaBlock, /className="hp-cta-scrim"/);
-  assert.match(tsx, /const isCtaLoopActive = isCtaIntersecting && isDocumentVisible;/);
+  assert.match(tsx, /const isCtaLoopActive = isCtaIntersecting && isDocumentVisible && !prefersReducedMotion;/);
   assert.match(tsx, /new IntersectionObserver/);
   assert.match(tsx, /document\.visibilityState === "visible"/);
+  assert.match(tsx, /prefers-reduced-motion:\s*reduce/);
 
   // Ordered scenes: Coast -> Mountains -> Sunset -> Starry Night
   const sceneOrder = Array.from(roadtripTsx.matchAll(/data-scene="([^"]+)"/g)).map((m) => m[1]);
@@ -246,9 +247,11 @@ test("home-preview uses existing web assets, alternating route markers, and redu
   assert.match(roadtripTsx, /className="hp-rt-wipe"/);
   assert.match(roadtripTsx, /className="hp-rt-camper"/);
   assert.match(roadtripTsx, /className="hp-rt-road"/);
-  assert.match(roadtripTsx, /data-paused=\{isActive \? "false" : "true"\}/);
+  assert.match(roadtripTsx, /data-active=\{isActive \? "true" : "false"\}/);
+  assert.equal(roadtripTsx.includes("<mask"), false, "crescent moon should use a plain path instead of SVG mask");
 
   assert.match(css, /\.hp-cta-scrim/);
+  assert.match(css, /\.hp-roadtrip\[data-active="true"\] \.hp-rt-scene-coast/);
   assert.match(css, /@keyframes hpRtTreeWipe/);
   assert.match(css, /@media \(max-width: 760px\)[\s\S]*\.hp-rt-detail-secondary/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.hp-rt-scene-coast[\s\S]*opacity:\s*1 !important;/);

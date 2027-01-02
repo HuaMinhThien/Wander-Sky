@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { memo, useId } from "react";
 
 type CampingRoadtripLoopProps = {
   isActive?: boolean;
@@ -8,10 +8,12 @@ type CampingRoadtripLoopProps = {
 
 /**
  * Lightweight pure SVG/CSS 2D camping roadtrip background loop for /home-preview CTA.
- * Sequence (24s seamless): Coast -> Mountains -> Sunset -> Starry Night -> Coast,
+ * Sequence (28s seamless): Coast -> Mountains -> Sunset -> Starry Night -> Coast,
  * with a giant foreground tree wiping across the frame at each scene transition.
  */
-export function CampingRoadtripLoop({ isActive = true }: CampingRoadtripLoopProps) {
+export const CampingRoadtripLoop = memo(function CampingRoadtripLoop({
+  isActive = false,
+}: CampingRoadtripLoopProps) {
   const rawId = useId();
   const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, "");
   const id = (name: string) => `hp-rt-${uid}-${name}`;
@@ -73,7 +75,7 @@ export function CampingRoadtripLoop({ isActive = true }: CampingRoadtripLoopProp
   return (
     <div
       className="hp-roadtrip"
-      data-paused={isActive ? "false" : "true"}
+      data-active={isActive ? "true" : "false"}
       aria-hidden="true"
     >
       {/* 4 seamless scenes: Coast -> Mountains -> Sunset -> Starry Night -> Coast */}
@@ -108,13 +110,6 @@ export function CampingRoadtripLoop({ isActive = true }: CampingRoadtripLoopProp
 
             <rect width="1200" height="380" fill={`url(#${id("coast-sky")})`} />
 
-            {/* Soft sea clouds */}
-            <g className="hp-rt-clouds hp-rt-detail-secondary" fill="#e9f6f8" opacity="0.22">
-              <path d="M120 82h110a18 18 0 0 0 0-36 26 26 0 0 0-48-10 20 20 0 0 0-36 8 19 19 0 0 0-26 38Z" />
-              <path d="M620 68h92a15 15 0 0 0 0-30 22 22 0 0 0-40-8 16 16 0 0 0-30 6 16 16 0 0 0-22 32Z" />
-              <path d="M900 108h86a14 14 0 0 0 0-28 20 20 0 0 0-36-7 15 15 0 0 0-28 6 15 15 0 0 0-22 29Z" />
-            </g>
-
             {/* Morning coastal sun */}
             <circle cx="968" cy="148" r="96" fill={`url(#${id("coast-sun-glow")})`} />
             <circle cx="968" cy="148" r="34" fill="#fff1bd" opacity="0.95" />
@@ -141,8 +136,32 @@ export function CampingRoadtripLoop({ isActive = true }: CampingRoadtripLoopProp
               <rect x="928" y="281" width="76" height="3" rx="1.5" />
               <rect x="912" y="294" width="108" height="2.5" rx="1.2" />
             </g>
-            {/* Gentle moving wave crests */}
-            <g className="hp-rt-waves" fill="none" stroke="#9be0ec" strokeWidth="2.4" strokeLinecap="round" opacity="0.42">
+
+            {/* Sandy/coastal verge ridge behind trees */}
+            <path d="M0 326 Q240 306 540 320 T1200 316 L1200 380 L0 380 Z" fill="#173847" />
+          </svg>
+          {/* Separate root SVG layers so Chromium composites transforms on GPU with 0 layout */}
+          <svg
+            className="hp-rt-layer-svg hp-rt-clouds hp-rt-detail-secondary"
+            viewBox="0 0 1200 380"
+            preserveAspectRatio="xMidYMax slice"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <g fill="#e9f6f8" opacity="0.22">
+              <path d="M120 82h110a18 18 0 0 0 0-36 26 26 0 0 0-48-10 20 20 0 0 0-36 8 19 19 0 0 0-26 38Z" />
+              <path d="M620 68h92a15 15 0 0 0 0-30 22 22 0 0 0-40-8 16 16 0 0 0-30 6 16 16 0 0 0-22 32Z" />
+              <path d="M900 108h86a14 14 0 0 0 0-28 20 20 0 0 0-36-7 15 15 0 0 0-28 6 15 15 0 0 0-22 29Z" />
+            </g>
+          </svg>
+          <svg
+            className="hp-rt-layer-svg hp-rt-waves"
+            viewBox="0 0 1200 380"
+            preserveAspectRatio="xMidYMax slice"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <g fill="none" stroke="#9be0ec" strokeWidth="2.4" strokeLinecap="round" opacity="0.42">
               <path d="M20 272q36-7 72 0t72 0t72 0" />
               <path d="M350 286q40-7 80 0t80 0t80 0" />
               <path d="M700 270q38-6 76 0t76 0" />
@@ -150,9 +169,6 @@ export function CampingRoadtripLoop({ isActive = true }: CampingRoadtripLoopProp
               <path d="M540 308q44-7 88 0t88 0" />
               <path d="M980 302q40-6 80 0t80 0" />
             </g>
-
-            {/* Sandy/coastal verge ridge behind trees */}
-            <path d="M0 326 Q240 306 540 320 T1200 316 L1200 380 L0 380 Z" fill="#173847" />
           </svg>
         </div>
 
@@ -189,12 +205,6 @@ export function CampingRoadtripLoop({ isActive = true }: CampingRoadtripLoopProp
 
             <rect width="1200" height="380" fill={`url(#${id("mtn-sky")})`} />
 
-            {/* High alpine clouds */}
-            <g className="hp-rt-clouds hp-rt-detail-secondary" fill="#e5f2f7" opacity="0.2">
-              <path d="M220 76h104a16 16 0 0 0 0-32 23 23 0 0 0-42-8 17 17 0 0 0-32 6 17 17 0 0 0-30 34Z" />
-              <path d="M760 88h118a17 17 0 0 0 0-34 24 24 0 0 0-44-9 18 18 0 0 0-36 7 18 18 0 0 0-38 36Z" />
-            </g>
-
             {/* Distant jagged peaks */}
             <path
               d="M0 296 L112 162 L214 238 L342 126 L472 246 L596 144 L732 236 L878 112 L1018 228 L1124 148 L1200 222 L1200 380 L0 380 Z"
@@ -220,6 +230,18 @@ export function CampingRoadtripLoop({ isActive = true }: CampingRoadtripLoopProp
 
             {/* Foothill dark ridge behind trees */}
             <path d="M0 318 Q260 288 580 316 T1200 306 L1200 380 L0 380 Z" fill="#0d2230" />
+          </svg>
+          <svg
+            className="hp-rt-layer-svg hp-rt-clouds hp-rt-detail-secondary"
+            viewBox="0 0 1200 380"
+            preserveAspectRatio="xMidYMax slice"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <g fill="#e5f2f7" opacity="0.2">
+              <path d="M220 76h104a16 16 0 0 0 0-32 23 23 0 0 0-42-8 17 17 0 0 0-32 6 17 17 0 0 0-30 34Z" />
+              <path d="M760 88h118a17 17 0 0 0 0-34 24 24 0 0 0-44-9 18 18 0 0 0-36 7 18 18 0 0 0-38 36Z" />
+            </g>
           </svg>
         </div>
 
@@ -253,14 +275,6 @@ export function CampingRoadtripLoop({ isActive = true }: CampingRoadtripLoopProp
 
             <rect width="1200" height="380" fill={`url(#${id("sun-sky")})`} />
 
-            {/* Warm streaked horizon clouds */}
-            <g className="hp-rt-clouds hp-rt-detail-secondary" fill="#ffb87d" opacity="0.28">
-              <rect x="86" y="138" width="184" height="11" rx="5.5" />
-              <rect x="130" y="160" width="110" height="8" rx="4" opacity="0.72" />
-              <rect x="740" y="122" width="210" height="12" rx="6" />
-              <rect x="820" y="146" width="144" height="8" rx="4" opacity="0.78" />
-            </g>
-
             {/* Setting sun glowing right side */}
             <circle cx="944" cy="242" r="142" fill={`url(#${id("sunset-glow")})`} />
             <circle cx="944" cy="242" r="52" fill="#ffe6a3" opacity="0.96" />
@@ -279,6 +293,20 @@ export function CampingRoadtripLoop({ isActive = true }: CampingRoadtripLoopProp
               d="M0 322 Q290 296 620 318 T1200 308 L1200 380 L0 380 Z"
               fill="#191023"
             />
+          </svg>
+          <svg
+            className="hp-rt-layer-svg hp-rt-clouds hp-rt-detail-secondary"
+            viewBox="0 0 1200 380"
+            preserveAspectRatio="xMidYMax slice"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <g fill="#ffb87d" opacity="0.28">
+              <rect x="86" y="138" width="184" height="11" rx="5.5" />
+              <rect x="130" y="160" width="110" height="8" rx="4" opacity="0.72" />
+              <rect x="740" y="122" width="210" height="12" rx="6" />
+              <rect x="820" y="146" width="144" height="8" rx="4" opacity="0.78" />
+            </g>
           </svg>
         </div>
 
@@ -306,10 +334,6 @@ export function CampingRoadtripLoop({ isActive = true }: CampingRoadtripLoopProp
                 <stop offset="0%" stopColor="#ffcf75" stopOpacity="0.55" />
                 <stop offset="100%" stopColor="#ff9b42" stopOpacity="0" />
               </radialGradient>
-              <mask id={id("crescent-mask")}>
-                <rect x="0" y="0" width="1200" height="380" fill="#ffffff" />
-                <circle cx="964" cy="96" r="24" fill="#000000" />
-              </mask>
             </defs>
 
             <rect width="1200" height="380" fill={`url(#${id("night-sky")})`} />
@@ -350,26 +374,11 @@ export function CampingRoadtripLoop({ isActive = true }: CampingRoadtripLoopProp
               <circle cx="1168" cy="178" r="1.2" />
             </g>
 
-            {/* Gentle shooting star accent */}
-            <line
-              className="hp-rt-shooting-star hp-rt-detail-secondary"
-              x1="440"
-              y1="44"
-              x2="510"
-              y2="76"
-              stroke="#eef5ff"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-            />
-
-            {/* Crescent moon */}
+            {/* Crescent moon (single path, no SVG mask buffer) */}
             <circle cx="952" cy="108" r="78" fill={`url(#${id("moon-glow")})`} />
-            <circle
-              cx="950"
-              cy="108"
-              r="28"
+            <path
+              d="M 976.73 116.35 A 28 28 0 1 1 945.84 80.31 A 24 24 0 0 0 976.73 116.35 Z"
               fill="#f1f5ff"
-              mask={`url(#${id("crescent-mask")})`}
             />
 
             {/* Distant midnight ridge */}
@@ -394,6 +403,24 @@ export function CampingRoadtripLoop({ isActive = true }: CampingRoadtripLoopProp
             {/* Dark foreground hill */}
             <path d="M0 326 Q320 304 660 322 T1200 314 L1200 380 L0 380 Z" fill="#060c1d" />
           </svg>
+          {/* Separate root SVG layer for compositor-only shooting star transform */}
+          <svg
+            className="hp-rt-layer-svg hp-rt-shooting-star hp-rt-detail-secondary"
+            viewBox="0 0 1200 380"
+            preserveAspectRatio="xMidYMax slice"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <line
+              x1="440"
+              y1="44"
+              x2="510"
+              y2="76"
+              stroke="#eef5ff"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+            />
+          </svg>
         </div>
       </div>
 
@@ -411,7 +438,7 @@ export function CampingRoadtripLoop({ isActive = true }: CampingRoadtripLoopProp
         <div className="hp-rt-road-dashes" />
       </div>
 
-      {/* Small camper / 4x4 with camping gear strapped on the roof */}
+      {/* Small camper / 4x4 with camping gear strapped on the roof (split into root SVG layers for 0-layout GPU transforms) */}
       <div className="hp-rt-camper">
         <svg
           className="hp-rt-camper-svg"
@@ -426,99 +453,90 @@ export function CampingRoadtripLoop({ isActive = true }: CampingRoadtripLoopProp
               <stop offset="100%" stopColor="#ffd77d" stopOpacity="0" />
             </linearGradient>
           </defs>
-
-          {/* Subtle exhaust puffs */}
-          <g className="hp-rt-exhaust hp-rt-detail-secondary" fill="#dbe9f4">
-            <circle cx="8" cy="52" r="3.2" opacity="0.34" />
-            <circle cx="2" cy="48" r="2.2" opacity="0.22" />
-          </g>
-
-          {/* Headlight cone (intensifies in sunset & night scenes) */}
           <polygon
             className="hp-rt-headlight"
             points="116,40 164,29 164,58 116,49"
             fill={`url(#${id("headlight")})`}
           />
-
-          {/* Soft contact shadow on asphalt */}
           <ellipse cx="66" cy="61" rx="46" ry="3.5" fill="#030712" opacity="0.52" />
+        </svg>
 
-          {/* Vehicle body with subtle suspension bounce */}
-          <g className="hp-rt-camper-body">
-            {/* Roof rack rails */}
-            <path
-              d="M32 19h52M38 19v5M78 19v5M58 19v5"
-              stroke="#1b2638"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-            />
-            {/* Strapped camping cargo box / rooftop tent */}
-            <rect x="33" y="10" width="32" height="9" rx="2.5" fill="#526b5c" />
-            <path d="M40 10v9M58 10v9" stroke="#223029" strokeWidth="1.8" />
-            {/* Rolled terracotta sleeping mat / duffel pack */}
-            <rect x="68" y="11" width="15" height="8" rx="3.5" fill="#e07a5f" />
-            <path d="M72 11v8M79 11v8" stroke="#612c24" strokeWidth="1.4" />
-            {/* Small surfboard / awning edge */}
-            <rect x="30" y="17.5" width="54" height="2.4" rx="1.2" fill="#e8ddc8" opacity="0.9" />
+        <svg
+          className="hp-rt-camper-layer hp-rt-exhaust hp-rt-detail-secondary"
+          viewBox="0 0 164 68"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <circle cx="8" cy="52" r="3.2" fill="#dbe9f4" opacity="0.34" />
+          <circle cx="2" cy="48" r="2.2" fill="#dbe9f4" opacity="0.22" />
+        </svg>
 
-            {/* Rear spare tire */}
-            <rect x="16" y="34" width="7" height="16" rx="2.5" fill="#182230" />
-            <rect x="17.5" y="37" width="3.5" height="10" rx="1" fill="#314155" />
+        <svg
+          className="hp-rt-camper-layer hp-rt-camper-body"
+          viewBox="0 0 164 68"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path
+            d="M32 19h52M38 19v5M78 19v5M58 19v5"
+            stroke="#1b2638"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          />
+          <rect x="33" y="10" width="32" height="9" rx="2.5" fill="#526b5c" />
+          <path d="M40 10v9M58 10v9" stroke="#223029" strokeWidth="1.8" />
+          <rect x="68" y="11" width="15" height="8" rx="3.5" fill="#e07a5f" />
+          <path d="M72 11v8M79 11v8" stroke="#612c24" strokeWidth="1.4" />
+          <rect x="30" y="17.5" width="54" height="2.4" rx="1.2" fill="#e8ddc8" opacity="0.9" />
+          <rect x="16" y="34" width="7" height="16" rx="2.5" fill="#182230" />
+          <rect x="17.5" y="37" width="3.5" height="10" rx="1" fill="#314155" />
+          <path
+            d="M22 50V26a4 4 0 0 1 4-4h58a4 4 0 0 1 3.6 2.2L94 36l17 3.2a4.5 4.5 0 0 1 3.6 4.4V50Z"
+            fill="#f1ece0"
+          />
+          <path d="M22 41h92.6v9H22Z" fill="#2f6670" />
+          <rect x="22" y="39" width="92.6" height="2.4" fill="#e07a5f" />
+          <path
+            d="M29 26h20v11H29zM53 26h18v11H53zM75 26h9l4.8 11H75z"
+            fill="#19283e"
+          />
+          <path
+            className="hp-rt-cabin-glow"
+            d="M29 26h20v11H29zM53 26h18v11H53z"
+            fill="#f8c56b"
+          />
+          <path
+            d="M34 26l-4 11M59 26l-4 11M79 26l-3 11"
+            stroke="#c9e2f2"
+            strokeWidth="1.5"
+            opacity="0.28"
+          />
+          <rect x="112" y="45" width="6" height="5" rx="1.5" fill="#182230" />
+          <rect x="111.5" y="40.5" width="3.2" height="4.2" rx="1" fill="#fff4c4" />
+          <rect x="21.5" y="41.5" width="2.5" height="5" rx="1" fill="#eb5f5f" />
+          <path d="M29 50a11 11 0 0 1 22 0Z" fill="#0d1626" />
+          <path d="M84 50a11 11 0 0 1 22 0Z" fill="#0d1626" />
+        </svg>
 
-            {/* Main 4x4 camper shell */}
-            <path
-              d="M22 50V26a4 4 0 0 1 4-4h58a4 4 0 0 1 3.6 2.2L94 36l17 3.2a4.5 4.5 0 0 1 3.6 4.4V50Z"
-              fill="#f1ece0"
-            />
-            {/* Lower sage-teal cladding band */}
-            <path
-              d="M22 41h92.6v9H22Z"
-              fill="#2f6670"
-            />
-            {/* Warm terracotta accent stripe */}
-            <rect x="22" y="39" width="92.6" height="2.4" fill="#e07a5f" />
-
-            {/* Windows */}
-            <path
-              d="M29 26h20v11H29zM53 26h18v11H53zM75 26h9l4.8 11H75z"
-              fill="#19283e"
-            />
-            {/* Subtle warm interior glow at sunset/night */}
-            <path
-              className="hp-rt-cabin-glow"
-              d="M29 26h20v11H29zM53 26h18v11H53z"
-              fill="#f8c56b"
-            />
-            {/* Subtle diagonal window sheen */}
-            <path
-              d="M34 26l-4 11M59 26l-4 11M79 26l-3 11"
-              stroke="#c9e2f2"
-              strokeWidth="1.5"
-              opacity="0.28"
-            />
-
-            {/* Front bumper & grille accent */}
-            <rect x="112" y="45" width="6" height="5" rx="1.5" fill="#182230" />
-            <rect x="111.5" y="40.5" width="3.2" height="4.2" rx="1" fill="#fff4c4" />
-            {/* Rear taillight */}
-            <rect x="21.5" y="41.5" width="2.5" height="5" rx="1" fill="#eb5f5f" />
-
-            {/* Wheel arch cutouts */}
-            <path d="M29 50a11 11 0 0 1 22 0Z" fill="#0d1626" />
-            <path d="M84 50a11 11 0 0 1 22 0Z" fill="#0d1626" />
-          </g>
-
-          {/* Spinning wheels */}
-          <g className="hp-rt-wheel hp-rt-wheel-rear">
-            <circle cx="40" cy="52" r="9" fill="#141c2b" />
-            <circle cx="40" cy="52" r="4.6" fill="#cbd7e6" />
-            <path d="M40 47.4v9.2M35.4 52h9.2" stroke="#475569" strokeWidth="1.4" />
-          </g>
-          <g className="hp-rt-wheel hp-rt-wheel-front">
-            <circle cx="95" cy="52" r="9" fill="#141c2b" />
-            <circle cx="95" cy="52" r="4.6" fill="#cbd7e6" />
-            <path d="M95 47.4v9.2M90.4 52h9.2" stroke="#475569" strokeWidth="1.4" />
-          </g>
+        <svg
+          className="hp-rt-wheel hp-rt-wheel-rear"
+          viewBox="0 0 20 20"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <circle cx="10" cy="10" r="9" fill="#141c2b" />
+          <circle cx="10" cy="10" r="4.6" fill="#cbd7e6" />
+          <path d="M10 5.4v9.2M5.4 10h9.2" stroke="#475569" strokeWidth="1.4" />
+        </svg>
+        <svg
+          className="hp-rt-wheel hp-rt-wheel-front"
+          viewBox="0 0 20 20"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <circle cx="10" cy="10" r="9" fill="#141c2b" />
+          <circle cx="10" cy="10" r="4.6" fill="#cbd7e6" />
+          <path d="M10 5.4v9.2M5.4 10h9.2" stroke="#475569" strokeWidth="1.4" />
         </svg>
       </div>
 
@@ -588,4 +606,4 @@ export function CampingRoadtripLoop({ isActive = true }: CampingRoadtripLoopProp
       </div>
     </div>
   );
-}
+});

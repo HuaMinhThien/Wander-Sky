@@ -887,7 +887,8 @@ export function HomePreview() {
   const [isMobileSheet, setIsMobileSheet] = useState(false);
   const [isCtaIntersecting, setIsCtaIntersecting] = useState(false);
   const [isDocumentVisible, setIsDocumentVisible] = useState(false);
-  const isCtaLoopActive = isCtaIntersecting && isDocumentVisible;
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+  const isCtaLoopActive = isCtaIntersecting && isDocumentVisible && !prefersReducedMotion;
 
   const [indicatorStyle, setIndicatorStyle] = useState<{
     x: number;
@@ -943,6 +944,11 @@ export function HomePreview() {
     const ctaSection = ctaSectionRef.current;
     if (!ctaSection) return;
 
+    const mqReduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const syncReducedMotion = () => setPrefersReducedMotion(mqReduced.matches);
+    syncReducedMotion();
+    mqReduced.addEventListener("change", syncReducedMotion);
+
     const observer = new IntersectionObserver(
       ([entry]) => setIsCtaIntersecting(Boolean(entry?.isIntersecting)),
       { threshold: 0.01 }
@@ -956,6 +962,7 @@ export function HomePreview() {
     document.addEventListener("visibilitychange", syncDocumentVisibility);
 
     return () => {
+      mqReduced.removeEventListener("change", syncReducedMotion);
       observer.disconnect();
       document.removeEventListener("visibilitychange", syncDocumentVisibility);
     };
