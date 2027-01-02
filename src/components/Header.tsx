@@ -7,9 +7,9 @@ import { AuthButton } from "@/components/AuthButton";
 export function Header() {
   const pathname = usePathname();
 
-  const isPlanner = pathname.startsWith("/planner");
-  const isCommunity = pathname.startsWith("/community");
-  const isHomePreview = pathname.startsWith("/home-preview");
+  const isPlanner = pathname === "/planner" || pathname.startsWith("/planner/");
+  const isCommunity = pathname === "/community" || pathname.startsWith("/community/");
+  const isWeather = pathname === "/weather" || pathname.startsWith("/weather/");
 
   return (
     <header>
@@ -29,7 +29,7 @@ export function Header() {
       </Link>
 
       <nav className="header-nav" aria-label="Điều hướng chính">
-        <Link href="/" className={`header-nav-tab${!isPlanner && !isCommunity && !isHomePreview ? " is-active" : ""}`}>
+        <Link href="/weather" className={`header-nav-tab${isWeather ? " is-active" : ""}`}>
           <svg
             width="18"
             height="18"
@@ -81,10 +81,6 @@ export function Header() {
             <path d="M16 3.13a4 4 0 0 1 0 7.75" />
           </svg>
           <span>Cộng đồng</span>
-        </Link>
-        <Link href="/home-preview" className={`header-nav-tab header-nav-preview${isHomePreview ? " is-active" : ""}`}>
-          <span>Home preview</span>
-          <small aria-label="Tạm thời">Preview</small>
         </Link>
       </nav>
 

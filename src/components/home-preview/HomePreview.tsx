@@ -1540,21 +1540,7 @@ export function HomePreview() {
 
   return (
     <main className="home-preview" ref={rootRef}>
-      {/* Preview status banner */}
-      <div className="hp-ribbon" inert={isMobileModal}>
-        <div className="hp-ribbon-inner">
-          <div className="hp-ribbon-left">
-            <span className="hp-ribbon-tag">BẢN XEM TRƯỚC</span>
-            <span className="hp-ribbon-copy">Trang chủ thời tiết tại / vẫn giữ nguyên</span>
-          </div>
-          <Link href="/" className="hp-ribbon-link">
-            Về Home hiện tại
-            <span aria-hidden="true">↗</span>
-          </Link>
-        </div>
-      </div>
-
-      {/* Sticky preview header */}
+      {/* Sticky home header */}
       <header className="hp-header" inert={isMobileModal}>
         <div className="hp-header-inner">
           <Link className="hp-brand" href="/" aria-label="Wander Sky">
@@ -1562,11 +1548,11 @@ export function HomePreview() {
             <span>Wander Sky</span>
           </Link>
 
-          <nav className="hp-nav" aria-label="Điều hướng xem trước">
-            <a className="hp-nav-link is-active" href="#start">
+          <nav className="hp-nav" aria-label="Điều hướng chính">
+            <a className="hp-nav-link" href="#start">
               Lộ trình
             </a>
-            <Link className="hp-nav-link" href="/">
+            <Link className="hp-nav-link" href="/weather">
               Thời tiết
             </Link>
             <Link className="hp-nav-link" href="/community">
@@ -2459,7 +2445,7 @@ export function HomePreview() {
                 </p>
 
                 <div className="hp-bento-footer">
-                  <Link href="/" className="hp-solid-btn hp-bento-cta">
+                  <Link href="/weather" className="hp-solid-btn hp-bento-cta">
                     Mở trang thời tiết <span aria-hidden="true">↗</span>
                   </Link>
                 </div>
@@ -2524,9 +2510,9 @@ export function HomePreview() {
             <BrandMark size={22} />
             <span>Wander Sky</span>
           </Link>
-          <p className="hp-footer-note">Home redesign preview · Bản xem trước độc lập</p>
+          <p className="hp-footer-note">Lên kế hoạch hành trình cùng Wander Sky</p>
           <div className="hp-footer-links">
-            <Link href="/">Thời tiết</Link>
+            <Link href="/weather">Thời tiết</Link>
             <Link href="/planner">Planner</Link>
             <Link href="/community">Cộng đồng</Link>
           </div>
