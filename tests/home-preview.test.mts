@@ -374,10 +374,32 @@ test("home-preview uses existing web assets, alternating route markers, and redu
   assert.ok(stage4Block.includes("STAGE4_WEATHER_PREVIEW.ranges.map"));
   assert.equal((stage4Block.match(/Bản xem trước/g) ?? []).length, 2);
   assert.match(stage4Block, /href="\/community"[\s\S]*?hp-bento-cta/);
-  assert.match(stage4Block, /href="\/"[\s\S]*?hp-bento-cta/);
+  assert.match(stage4Block, /href="\/weather"[\s\S]*?hp-bento-cta/);
   assert.match(css, /\.hp-bento-grid\s*\{[\s\S]*?grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
   assert.match(css, /\.hp-bento-card::before\s*\{[\s\S]*?clip-path:/);
   assert.match(css, /translate3d\(0,\s*-3px,\s*0\)/);
   assert.match(css, /scale\(1\.03\)/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.hp-bento-card::before/);
+});
+
+test("home promotion keeps weather, planner, and community navigation on their own routes", () => {
+  const home = readFileSync(new URL("../src/app/page.tsx", import.meta.url), "utf8");
+  const weather = readFileSync(new URL("../src/app/weather/page.tsx", import.meta.url), "utf8");
+  const preview = readFileSync(new URL("../src/app/home-preview/page.tsx", import.meta.url), "utf8");
+  const header = readFileSync(new URL("../src/components/Header.tsx", import.meta.url), "utf8");
+  const homeView = readFileSync(
+    new URL("../src/components/home-preview/HomePreview.tsx", import.meta.url),
+    "utf8"
+  );
+
+  assert.ok(home.includes("<HomePreview />"));
+  assert.ok(weather.includes("<WeatherApp />"));
+  assert.ok(preview.includes('redirect("/")'));
+  assert.match(header, /href="\/weather" className=\{`header-nav-tab\$\{isWeather/);
+  assert.match(header, /href="\/planner" className=\{`header-nav-tab\$\{isPlanner/);
+  assert.match(header, /href="\/community" className=\{`header-nav-tab\$\{isCommunity/);
+  assert.equal(header.includes("/home-preview"), false);
+  assert.match(homeView, /<a className="hp-nav-link" href="#start">/);
+  assert.equal(homeView.includes('className="hp-nav-link is-active"'), false);
+  assert.match(homeView, /<Link className="hp-nav-link" href="\/weather">/);
 });
