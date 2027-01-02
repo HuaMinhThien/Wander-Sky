@@ -1,13 +1,21 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
 import {
   QUICK_CITY_PRESETS,
   formatPlaceSubtitle,
   rankAndDedupePlaces,
 } from "../src/components/home-preview/placeUtils.ts";
+import {
+  STAGE1_FEATURED_CATEGORY,
+  STAGE1_SECONDARY_POOL,
+  STAGE1_SECONDARY_SLOTS,
+  getDefaultStage1Cards,
+  pickStage1Cards,
+} from "../src/components/home-preview/stage1Categories.ts";
 import { getWaypointArrivalTransition } from "../src/components/home-preview/waypointArrival.ts";
-import { PUBLISH_CATEGORIES, COMMUNITY_CATEGORIES } from "../src/types/community.ts";
+import { COMMUNITY_CATEGORIES } from "../src/types/community.ts";
 import type { PlaceSearchResult } from "../src/types/trip.ts";
 
 test("waypoint arrival announces once when a leg first becomes reached", () => {
@@ -151,6 +159,85 @@ test("QUICK_CITY_PRESETS all include valid coordinates for Planner handoff", () 
   }
 });
 
+test("stage1Categories pins Road trip, samples 4 distinct cards from 6-item pool, and maps real local assets", () => {
+  const publicDir = join(process.cwd(), "public");
+  const allDefs = [STAGE1_FEATURED_CATEGORY, ...STAGE1_SECONDARY_POOL];
+
+  assert.equal(STAGE1_FEATURED_CATEGORY.key, "Road trip");
+  assert.deepEqual(
+    STAGE1_SECONDARY_POOL.map((d) => d.key),
+    ["Hẹn hò", "Tránh mưa", "Nhóm bạn", "Cuối tuần", "Đà Lạt", "Chill"]
+  );
+  assert.equal(STAGE1_SECONDARY_SLOTS.length, 4);
+
+  for (const def of allDefs) {
+    assert.ok(def.images.length >= 2, `${def.key} should map multiple cover images`);
+    assert.equal(def.eyebrow.includes("Ưu tiên mái che"), false);
+    assert.equal(def.summary.includes("Ưu tiên mái che"), false);
+    assert.ok(
+      COMMUNITY_CATEGORIES.includes(def.key),
+      `${def.key} must be a supported Community category filter`
+    );
+    assert.equal(
+      def.href,
+      `/community?category=${encodeURIComponent(def.key)}`,
+      `${def.key} must link to its own exact /community?category= filter`
+    );
+    for (const imgPath of def.images) {
+      assert.ok(imgPath.startsWith("/img-thumbnail/"), `${imgPath} must live in public/img-thumbnail`);
+      const fullPath = join(publicDir, imgPath.replace(/^\//, ""));
+      assert.equal(existsSync(fullPath), true, `missing asset on disk: ${imgPath}`);
+    }
+  }
+  assert.equal(
+    new Set(allDefs.map((d) => d.href)).size,
+    allDefs.length,
+    "every Stage 1 category card must target a distinct /community filter URL"
+  );
+
+  // Deterministic SSR initial selection
+  const initialA = getDefaultStage1Cards();
+  const initialB = getDefaultStage1Cards();
+  assert.deepEqual(initialA, initialB);
+  assert.equal(initialA.length, 5);
+  assert.equal(initialA[0]?.key, "Road trip");
+  assert.equal(initialA[0]?.slot, "featured");
+
+  // Randomized selection keeps Road trip featured and samples 4 distinct secondary categories
+  const makeRng = (values: number[]) => {
+    let i = 0;
+    return () => values[i++ % values.length];
+  };
+  const pick1 = pickStage1Cards(makeRng([0.05, 0.9, 0.1, 0.8, 0.2, 0.7, 0.3, 0.6, 0.4, 0.5]));
+  const pick2 = pickStage1Cards(makeRng([0.95, 0.15, 0.85, 0.25, 0.75, 0.35, 0.65, 0.45, 0.55, 0.05]));
+
+  for (const pick of [pick1, pick2]) {
+    assert.equal(pick.length, 5);
+    assert.equal(pick[0]?.key, "Road trip");
+    assert.equal(pick[0]?.slot, "featured");
+    assert.ok(STAGE1_FEATURED_CATEGORY.images.includes(pick[0].image));
+
+    const secondary = pick.slice(1);
+    assert.equal(secondary.length, 4);
+    assert.equal(new Set(secondary.map((c) => c.key)).size, 4, "4 secondary cards must be distinct");
+    assert.deepEqual(
+      secondary.map((c) => c.slot),
+      [...STAGE1_SECONDARY_SLOTS]
+    );
+    for (const card of secondary) {
+      const def = STAGE1_SECONDARY_POOL.find((d) => d.key === card.key);
+      assert.ok(def, `unknown category ${card.key}`);
+      assert.ok(def.images.includes(card.image), `image ${card.image} must belong to ${card.key}`);
+    }
+  }
+
+  assert.notDeepEqual(
+    pick1.map((c) => `${c.key}:${c.image}`),
+    pick2.map((c) => `${c.key}:${c.image}`),
+    "different RNG seeds should produce different selections/covers"
+  );
+});
+
 test("home-preview uses existing web assets, alternating route markers, and reduced-motion fallbacks", () => {
   const tsx = readFileSync(
     new URL("../src/components/home-preview/HomePreview.tsx", import.meta.url),
@@ -161,28 +248,19 @@ test("home-preview uses existing web assets, alternating route markers, and redu
     "utf8"
   );
 
-  // Stage 1 uses exact PUBLISH_CATEGORIES from src/types/community.ts in a varied bento grid with trusted in-repo assets
-  assert.ok(tsx.includes('import { PUBLISH_CATEGORIES, type CommunityCategory } from "@/types/community"'));
-  const stage1MetaBlock =
-    tsx.match(/const STAGE1_CATEGORY_META:[\s\S]*?\n\};/)?.[0] ?? "";
-  assert.ok(stage1MetaBlock.length > 0, "STAGE1_CATEGORY_META should be defined");
-  assert.equal(stage1MetaBlock.includes("bg-today-large.svg"), false);
-  for (const cat of PUBLISH_CATEGORIES) {
-    assert.ok(stage1MetaBlock.includes(`"${cat}":`), `missing Stage 1 metadata for ${cat}`);
-  }
-  assert.equal(stage1MetaBlock.includes('"Tất cả":'), false, '"Tất cả" is a filter chip, not a trip topic category');
-  assert.ok(stage1MetaBlock.includes("/images/home-preview-hero-v4.webp"));
-  assert.ok(stage1MetaBlock.includes("/img-thumbnail/tab1.png"));
-  assert.ok(stage1MetaBlock.includes("/img-thumbnail/tab2.png"));
-  assert.ok(stage1MetaBlock.includes("/img-thumbnail/tab3.png"));
+  // Stage 1 uses deterministic SSR state and mount-only shuffle from stage1Categories.ts
+  assert.ok(tsx.includes('from "@/components/home-preview/stage1Categories"'));
+  assert.ok(tsx.includes("useState<Stage1ResolvedCard[]>(() =>\n    getDefaultStage1Cards()\n  )") || tsx.includes("getDefaultStage1Cards()"));
+  assert.match(tsx, /useEffect\(\(\) => \{\s*setStage1Cards\(pickStage1Cards\(\)\);\s*\}, \[\]\);/);
   assert.equal(tsx.includes("ROUTE_INSPIRATIONS"), false, "old ROUTE_INSPIRATIONS should be replaced");
-  assert.match(tsx, /function buildCommunityCategoryHref/);
-  assert.match(tsx, /\/community\?category=\$\{encodeURIComponent\(category\)\}/);
+  assert.equal(tsx.includes("Ưu tiên mái che"), false, "awkward copy should be replaced");
 
   const stage1Block = tsx.match(/\{\/\* SECTION 1: COMMUNITY TRIP-TOPIC CATEGORIES \*\/\}[\s\S]*?<\/section>/)?.[0] ?? "";
   assert.ok(stage1Block.includes('id="journeys"'));
   assert.ok(stage1Block.includes("hp-cat-bento"));
   assert.ok(stage1Block.includes("<CategoryMotif accent={item.accent} />"));
+  assert.ok(stage1Block.includes("stage1Cards.map"));
+  assert.ok(stage1Block.includes('data-stage1-category={item.key}'));
   assert.match(stage1Block, /href="\/community"[\s\S]*?Xem tất cả chủ đề/);
   assert.match(css, /\.hp-cat-bento\s*\{[\s\S]*?grid-template-columns:\s*repeat\(12,\s*minmax\(0,\s*1fr\)\)/);
   assert.match(css, /\.hp-cat-slot-featured\s*\{[\s\S]*?grid-column:\s*1 \/ span 5;[\s\S]*?grid-row:\s*1 \/ span 2;/);
