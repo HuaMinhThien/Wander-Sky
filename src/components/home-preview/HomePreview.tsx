@@ -20,7 +20,12 @@ import {
 import { searchLocations } from "@/services/weatherApi";
 import { getWaypointArrivalTransition } from "@/components/home-preview/waypointArrival";
 import { CampingRoadtripLoop } from "@/components/home-preview/CampingRoadtripLoop";
-import { PUBLISH_CATEGORIES, type CommunityCategory } from "@/types/community";
+import {
+  getDefaultStage1Cards,
+  pickStage1Cards,
+  type Stage1Accent,
+  type Stage1ResolvedCard,
+} from "@/components/home-preview/stage1Categories";
 import type { PlaceSearchResult, TransportMode } from "@/types/trip";
 import { TRANSPORT_LABELS } from "@/utils/tripGeometry";
 
@@ -31,95 +36,6 @@ const SEGMENT_ORDER: readonly Segment[] = ["places", "time", "transport"];
 const MODES: readonly TransportMode[] = ["car", "motorbike", "bike", "walk"];
 const TIME_PRESETS = ["05:30", "06:30", "08:00", "10:00", "14:00", "17:30"] as const;
 const WEEKDAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"] as const;
-
-type PublishCategory = (typeof PUBLISH_CATEGORIES)[number];
-type Stage1Accent = "roadtrip" | "chill" | "rain" | "friends" | "weekend";
-
-interface Stage1CategoryMeta {
-  slot: "featured" | "wide-top" | "compact-top" | "compact-bottom" | "wide-bottom";
-  accent: Stage1Accent;
-  eyebrow: string;
-  summary: string;
-  weatherIcon: string;
-  weatherLabel: string;
-  image: string;
-  imagePosition: string;
-}
-
-const STAGE1_CATEGORY_META: Record<PublishCategory, Stage1CategoryMeta> = {
-  "Road trip": {
-    slot: "featured",
-    accent: "roadtrip",
-    eyebrow: "Nổi bật · Cung đường dài",
-    summary:
-      "Nhiều điểm dừng nối tiếp trên cùng một tuyến, tiện theo dõi mây, gió và nhiệt độ theo từng chặng.",
-    weatherIcon: "/images/icon-partly-cloudy.webp",
-    weatherLabel: "Dọc tuyến",
-    image: "/images/home-preview-hero-v4.webp",
-    imagePosition: "52% 62%",
-  },
-  "Hẹn hò & Chill": {
-    slot: "wide-top",
-    accent: "chill",
-    eyebrow: "Nhẹ nhàng · Hoàng hôn",
-    summary: "Chọn khung giờ nắng dịu, quán ngắm trời và điểm dừng êm ái.",
-    weatherIcon: "/images/icon-sunny.webp",
-    weatherLabel: "Canh giờ nắng",
-    image: "/img-thumbnail/tab3.png",
-    imagePosition: "28% 82%",
-  },
-  "Tránh mưa": {
-    slot: "compact-top",
-    accent: "rain",
-    eyebrow: "Ưu tiên mái che",
-    summary: "Gom quán cà phê và không gian trong nhà khi trời trở mưa.",
-    weatherIcon: "/images/icon-rain.webp",
-    weatherLabel: "Theo dõi mưa",
-    image: "/img-thumbnail/tab1.png",
-    imagePosition: "22% 24%",
-  },
-  "Nhóm bạn": {
-    slot: "compact-bottom",
-    accent: "friends",
-    eyebrow: "Đi cùng nhau",
-    summary: "Lịch trình dễ chia điểm hẹn, canh giờ gặp thuận tiện.",
-    weatherIcon: "/images/icon-partly-cloudy.webp",
-    weatherLabel: "Theo giờ hẹn",
-    image: "/img-thumbnail/tab2.png",
-    imagePosition: "76% 52%",
-  },
-  "Cuối tuần": {
-    slot: "wide-bottom",
-    accent: "weekend",
-    eyebrow: "Đổi gió 1–2 ngày",
-    summary: "Chuyến đi ngắn gần phố, canh sẵn thời tiết đẹp để xuất phát.",
-    weatherIcon: "/images/icon-sunny.webp",
-    weatherLabel: "Trọn cuối tuần",
-    image: "/img-thumbnail/tab3.png",
-    imagePosition: "78% 36%",
-  },
-};
-
-const STAGE1_CATEGORY_ORDER: readonly PublishCategory[] = [
-  "Road trip",
-  "Hẹn hò & Chill",
-  "Tránh mưa",
-  "Nhóm bạn",
-  "Cuối tuần",
-];
-
-function buildCommunityCategoryHref(category: CommunityCategory): string {
-  if (category === "Tất cả") return "/community";
-  return `/community?category=${encodeURIComponent(category)}`;
-}
-
-const STAGE1_CATEGORIES = STAGE1_CATEGORY_ORDER.filter((cat) =>
-  PUBLISH_CATEGORIES.includes(cat)
-).map((category) => ({
-  category,
-  href: buildCommunityCategoryHref(category),
-  ...STAGE1_CATEGORY_META[category],
-}));
 
 function CategoryMotif({ accent }: { accent: Stage1Accent }) {
   if (accent === "roadtrip") {
@@ -151,10 +67,10 @@ function CategoryMotif({ accent }: { accent: Stage1Accent }) {
       </svg>
     );
   }
-  if (accent === "chill") {
+  if (accent === "dating" || accent === "chill") {
     return (
       <svg
-        className="hp-cat-motif hp-cat-motif-chill"
+        className={`hp-cat-motif hp-cat-motif-${accent}`}
         viewBox="0 0 320 180"
         fill="none"
         preserveAspectRatio="xMaxYMin slice"
@@ -166,6 +82,35 @@ function CategoryMotif({ accent }: { accent: Stage1Accent }) {
         <path
           className="hp-motif-wave"
           d="M156 126 Q 214 106, 268 122 T 326 112"
+        />
+      </svg>
+    );
+  }
+  if (accent === "dalat") {
+    return (
+      <svg
+        className="hp-cat-motif hp-cat-motif-dalat"
+        viewBox="0 0 320 180"
+        fill="none"
+        preserveAspectRatio="xMaxYMin slice"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path
+          className="hp-motif-contour"
+          d="M148 92 Q 204 72, 262 84 T 326 70"
+        />
+        <path
+          className="hp-motif-contour hp-motif-contour-soft"
+          d="M164 112 Q 218 94, 272 104 T 326 92"
+        />
+        <path
+          className="hp-motif-ridge-back"
+          d="M154 146 L 198 104 L 242 126 L 282 86 L 320 116 L 320 180 L 154 180 Z"
+        />
+        <path
+          className="hp-motif-ridge-front"
+          d="M180 158 L 228 122 L 268 144 L 306 112 L 320 124 L 320 180 L 180 180 Z"
         />
       </svg>
     );
@@ -1049,7 +994,17 @@ export function HomePreview() {
   const [isCtaIntersecting, setIsCtaIntersecting] = useState(false);
   const [isDocumentVisible, setIsDocumentVisible] = useState(false);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+  const [stage1Cards, setStage1Cards] = useState<Stage1ResolvedCard[]>(() =>
+    getDefaultStage1Cards()
+  );
   const isCtaLoopActive = isCtaIntersecting && isDocumentVisible && !prefersReducedMotion;
+
+  // Shuffle the 6-item secondary pool (pick 4 distinct) and choose 1 random cover image
+  // per displayed category once after mount so SSR and initial hydration stay identical
+  // and unrelated state updates never reshuffle the cards.
+  useEffect(() => {
+    setStage1Cards(pickStage1Cards());
+  }, []);
 
   const [indicatorStyle, setIndicatorStyle] = useState<{
     x: number;
@@ -2077,19 +2032,20 @@ export function HomePreview() {
             className="hp-cat-bento"
             aria-label="Các chủ đề lộ trình trong Cộng đồng"
           >
-            {STAGE1_CATEGORIES.map((item, idx) => {
+            {stage1Cards.map((item, idx) => {
               const isFeatured = item.slot === "featured";
               return (
                 <li
-                  key={item.category}
+                  key={item.slot}
                   className={`hp-cat-item hp-cat-slot-${item.slot}`}
                   data-hp-reveal=""
+                  data-stage1-category={item.key}
                   style={{ ["--hp-delay" as string]: `${idx * 65}ms` }}
                 >
                   <Link
                     href={item.href}
                     className={`hp-cat-card hp-cat-${item.accent}${isFeatured ? " is-featured" : ""}`}
-                    aria-label={`${item.category} — ${item.summary} Mở trong Cộng đồng`}
+                    aria-label={`${item.title} — ${item.summary} Mở trong Cộng đồng`}
                   >
                     <div className="hp-cat-bg" aria-hidden="true">
                       <img
@@ -2116,7 +2072,7 @@ export function HomePreview() {
 
                       <div className="hp-cat-bottom">
                         <span className="hp-cat-eyebrow">{item.eyebrow}</span>
-                        <h3>{item.category}</h3>
+                        <h3>{item.title}</h3>
                         <p className="hp-cat-desc">{item.summary}</p>
                         <span className="hp-cat-cta">
                           {isFeatured ? "Khám phá lộ trình" : "Xem lộ trình"}
