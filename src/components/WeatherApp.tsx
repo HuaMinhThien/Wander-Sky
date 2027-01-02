@@ -7,7 +7,6 @@ import type { Location, WeatherResponse } from "@/types/weather";
 import { getLocationCurrentHour } from "@/utils/weatherStatus";
 import { CurrentWeatherCard } from "./CurrentWeatherCard";
 import { DailyForecast } from "./DailyForecast";
-import { Header } from "./Header";
 import { HourlyForecast } from "./HourlyForecast";
 import { SearchBar } from "./SearchBar";
 
@@ -209,8 +208,6 @@ export function WeatherApp() {
 
   return (
     <>
-      <Header />
-
       <main>
         <h1 id="title">Hôm nay bầu trời thế nào?</h1>
 

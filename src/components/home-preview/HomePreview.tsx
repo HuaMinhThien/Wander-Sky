@@ -11,7 +11,6 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { AuthButton } from "@/components/AuthButton";
 import {
   QUICK_CITY_PRESETS,
   formatPlaceSubtitle,
@@ -281,21 +280,6 @@ function formatDisplayDateVi(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
   if (!y || !m || !d) return "Chọn ngày";
   return `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}`;
-}
-
-const BRAND_SUN_PATHS = (
-  <>
-    <path fill="#FF820A" d="M25.093 1.054 21.16 0l-3.315 12.37-2.992-11.168-3.933 1.054 3.233 12.066L6.1 6.269l-2.88 2.88 8.834 8.832-11-2.947L0 18.967l12.019 3.22a8.144 8.144 0 1 1 15.869-.011l10.922 2.926 1.054-3.933-12.066-3.233 11-2.947-1.054-3.934-12.066 3.234 8.053-8.053-2.88-2.88-8.71 8.711 2.952-11.013Z" />
-    <path fill="#FF820A" d="M27.877 22.221a8.127 8.127 0 0 1-2.026 3.733l7.913 7.913 2.88-2.88-8.767-8.766ZM25.771 26.037a8.137 8.137 0 0 1-3.639 2.151l2.88 10.746 3.933-1.054-3.174-11.843ZM21.985 28.227a8.157 8.157 0 0 1-2.033.256c-.753 0-1.481-.102-2.173-.293l-2.881 10.756L18.83 40l3.154-11.773ZM17.64 28.15a8.142 8.142 0 0 1-3.574-2.183L6.133 33.9l2.88 2.88 8.628-8.63ZM14 25.897a8.125 8.125 0 0 1-1.976-3.686L1.066 25.147 2.12 29.08 14 25.897Z" />
-  </>
-);
-
-function BrandMark({ size = 28 }: { size?: number }) {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} fill="none" viewBox="0 0 40 40" aria-hidden="true" className="hp-brand-logo">
-      {BRAND_SUN_PATHS}
-    </svg>
-  );
 }
 
 function TransportIcon({ mode }: { mode: TransportMode }) {
@@ -1540,32 +1524,6 @@ export function HomePreview() {
 
   return (
     <main className="home-preview" ref={rootRef}>
-      {/* Sticky home header */}
-      <header className="hp-header" inert={isMobileModal}>
-        <div className="hp-header-inner">
-          <Link className="hp-brand" href="/" aria-label="Wander Sky">
-            <BrandMark size={28} />
-            <span>Wander Sky</span>
-          </Link>
-
-          <nav className="hp-nav" aria-label="Điều hướng chính">
-            <a className="hp-nav-link" href="#start">
-              Lộ trình
-            </a>
-            <Link className="hp-nav-link" href="/weather">
-              Thời tiết
-            </Link>
-            <Link className="hp-nav-link" href="/community">
-              Cộng đồng
-            </Link>
-          </nav>
-
-          <div className="hp-header-actions">
-            <AuthButton />
-          </div>
-        </div>
-      </header>
-
       {/* HERO */}
       <section className={`hp-hero${mountedPopover ? " has-popover" : ""}`} id="start">
         <div className="hp-hero-backdrop" aria-hidden="true">
@@ -2503,21 +2461,6 @@ export function HomePreview() {
         </div>
       </section>
 
-      {/* FOOTER */}
-      <footer className="hp-footer" inert={isMobileModal}>
-        <div className="hp-container hp-footer-inner">
-          <Link href="/" className="hp-brand">
-            <BrandMark size={22} />
-            <span>Wander Sky</span>
-          </Link>
-          <p className="hp-footer-note">Lên kế hoạch hành trình cùng Wander Sky</p>
-          <div className="hp-footer-links">
-            <Link href="/weather">Thời tiết</Link>
-            <Link href="/planner">Planner</Link>
-            <Link href="/community">Cộng đồng</Link>
-          </div>
-        </div>
-      </footer>
     </main>
   );
 }
