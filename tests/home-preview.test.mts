@@ -281,4 +281,19 @@ test("home-preview uses existing web assets, alternating route markers, and redu
   assert.match(css, /\.hp-cta-scrim/);
   assert.match(css, /@media \(max-width: 760px\)[\s\S]*\.hp-cta-video\s*\{\s*display:\s*none !important;/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.hp-cta-video\s*\{\s*display:\s*none !important;/);
+
+  // Stage 4: balanced 2-column cards, sample route + secondary chips, weather preview + 3 labels, static labels, and subtle border-draw motion
+  const stage4Block = tsx.match(/\{\/\* SECTION 4: EXPLORE & QUICK WEATHER \*\/\}[\s\S]*?<\/section>/)?.[0] ?? "";
+  assert.ok(stage4Block.includes("STAGE4_SAMPLE_ROUTE.title"));
+  assert.ok(stage4Block.includes("STAGE4_SAMPLE_ROUTE.stops.map"));
+  assert.ok(stage4Block.includes("hp-topic-chips"));
+  assert.ok(stage4Block.includes("STAGE4_WEATHER_PREVIEW.ranges.map"));
+  assert.equal((stage4Block.match(/Bản xem trước/g) ?? []).length, 2);
+  assert.match(stage4Block, /href="\/community"[\s\S]*?hp-bento-cta/);
+  assert.match(stage4Block, /href="\/"[\s\S]*?hp-bento-cta/);
+  assert.match(css, /\.hp-bento-grid\s*\{[\s\S]*?grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(css, /\.hp-bento-card::before\s*\{[\s\S]*?clip-path:/);
+  assert.match(css, /translate3d\(0,\s*-3px,\s*0\)/);
+  assert.match(css, /scale\(1\.03\)/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.hp-bento-card::before/);
 });

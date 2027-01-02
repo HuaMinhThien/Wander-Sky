@@ -134,11 +134,33 @@ const WINDOW_STAGES = [
 ] as const;
 
 const COMMUNITY_TOPICS = [
-  { label: "Road trip", desc: "Cung đường dài nhiều điểm dừng" },
-  { label: "Cuối tuần", desc: "Lịch trình gọn trong 1–2 ngày" },
-  { label: "Hẹn hò & Chill", desc: "Quán cà phê và điểm ngắm cảnh" },
-  { label: "Tránh mưa", desc: "Ưu tiên điểm dừng trong nhà" },
+  "Road trip",
+  "Cuối tuần",
+  "Hẹn hò & Chill",
+  "Tránh mưa",
 ] as const;
+
+const STAGE4_SAMPLE_ROUTE = {
+  title: "Đà Nẵng → Đèo Hải Vân → Hội An",
+  meta: "88 km · 2h 15p · 3 điểm · 08:00",
+  stops: [
+    { name: "Đà Nẵng", temp: "26°", icon: "/images/icon-partly-cloudy.webp" },
+    { name: "Hải Vân", temp: "22°", icon: "/images/icon-overcast.webp" },
+    { name: "Hội An", temp: "25°", icon: "/images/icon-sunny.webp" },
+  ],
+} as const;
+
+const STAGE4_WEATHER_PREVIEW = {
+  location: "TP. Hồ Chí Minh",
+  condition: "Mưa nhẹ",
+  temp: "33.5°",
+  icon: "/images/icon-rain.webp",
+  ranges: [
+    { code: "01", label: "Hiện tại" },
+    { code: "24", label: "Theo giờ" },
+    { code: "07", label: "Ngày tới" },
+  ],
+} as const;
 
 function toIsoDate(year: number, monthIndex: number, day: number): string {
   const m = String(monthIndex + 1).padStart(2, "0");
@@ -2244,7 +2266,7 @@ export function HomePreview() {
           </div>
 
           <div className="hp-bento-grid">
-            <article className="hp-bento-card" data-hp-reveal="">
+            <article className="hp-bento-card hp-bento-community-card" data-hp-reveal="">
               <div className="hp-bento-media">
                 <img
                   src="/img-thumbnail/tab3.png"
@@ -2255,20 +2277,50 @@ export function HomePreview() {
                 <span className="hp-bento-badge">CỘNG ĐỒNG LỘ TRÌNH</span>
               </div>
               <div className="hp-bento-body">
-                <h3>Khám phá theo chủ đề</h3>
-                <p>
-                  Các nhóm lộ trình trên trang Cộng đồng — mở để lọc và sao chép mẫu vào Planner.
-                </p>
-                <div className="hp-topic-grid">
-                  {COMMUNITY_TOPICS.map((topic) => (
-                    <Link href="/community" key={topic.label} className="hp-topic-link">
-                      <div>
-                        <strong>{topic.label}</strong>
-                        <small>{topic.desc}</small>
-                      </div>
-                      <span aria-hidden="true">↗</span>
-                    </Link>
-                  ))}
+                <div className="hp-bento-copy">
+                  <h3>Khám phá lộ trình cộng đồng</h3>
+                  <p>
+                    Tham khảo chuyến đi mẫu kèm thời tiết từng chặng rồi lọc thêm theo chủ đề.
+                  </p>
+                </div>
+
+                <div className="hp-sample-route" aria-label="Lộ trình mẫu xem trước">
+                  <div className="hp-sample-route-head">
+                    <strong>{STAGE4_SAMPLE_ROUTE.title}</strong>
+                    <span className="hp-preview-pill">Bản xem trước</span>
+                  </div>
+                  <p className="hp-sample-route-meta">{STAGE4_SAMPLE_ROUTE.meta}</p>
+                  <ol className="hp-sample-stops" aria-label="Các điểm dừng trên tuyến mẫu">
+                    {STAGE4_SAMPLE_ROUTE.stops.map((stop, idx) => (
+                      <li key={stop.name} className="hp-sample-stop">
+                        {idx > 0 && (
+                          <span className="hp-stop-arrow" aria-hidden="true">→</span>
+                        )}
+                        <span className="hp-stop-chip">
+                          <img src={stop.icon} alt="" width={18} height={18} />
+                          <span className="hp-stop-name">{stop.name}</span>
+                          <span className="hp-stop-temp">{stop.temp}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+
+                <div className="hp-topic-row" role="group" aria-label="Chủ đề lộ trình">
+                  <span className="hp-topic-row-label">Chủ đề:</span>
+                  <div className="hp-topic-chips">
+                    {COMMUNITY_TOPICS.map((topic) => (
+                      <Link href="/community" key={topic} className="hp-topic-chip">
+                        {topic}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="hp-bento-footer">
+                  <Link href="/community" className="hp-outline-btn hp-bento-cta">
+                    Xem cộng đồng <span aria-hidden="true">↗</span>
+                  </Link>
                 </div>
               </div>
             </article>
@@ -2276,7 +2328,7 @@ export function HomePreview() {
             <article
               className="hp-bento-card hp-bento-weather-card"
               data-hp-reveal=""
-              style={{ ["--hp-delay" as string]: "100ms" }}
+              style={{ ["--hp-delay" as string]: "90ms" }}
             >
               <div className="hp-bento-media">
                 <img
@@ -2288,20 +2340,47 @@ export function HomePreview() {
                 <span className="hp-bento-badge">THỜI TIẾT TRỰC TIẾP</span>
               </div>
               <div className="hp-bento-body hp-bento-weather-body">
-                <div>
+                <div className="hp-bento-copy">
                   <h3>Thời tiết ở nơi bạn sắp đến</h3>
                   <p>
-                    Tìm thành phố hoặc điểm đến để xem điều kiện hiện tại và dự báo trước khi lên đường.
+                    Xem nhanh điều kiện hiện tại và dự báo trước khi chốt giờ khởi hành.
                   </p>
-                  <ul className="hp-weather-range" aria-label="Thông tin dự báo có sẵn">
-                    <li><span aria-hidden="true">01</span> Hiện tại</li>
-                    <li><span aria-hidden="true">24</span> Theo giờ</li>
-                    <li><span aria-hidden="true">07</span> Ngày tới</li>
+                </div>
+
+                <div className="hp-weather-preview" aria-label="Dự báo thời tiết xem trước">
+                  <div className="hp-weather-preview-head">
+                    <div className="hp-weather-preview-main">
+                      <img src={STAGE4_WEATHER_PREVIEW.icon} alt="" width={36} height={36} />
+                      <div>
+                        <strong>{STAGE4_WEATHER_PREVIEW.location}</strong>
+                        <small>{STAGE4_WEATHER_PREVIEW.condition}</small>
+                      </div>
+                    </div>
+                    <span className="hp-weather-temp-group">
+                      <span className="hp-weather-temp">{STAGE4_WEATHER_PREVIEW.temp}</span>
+                      <span className="hp-preview-pill">Bản xem trước</span>
+                    </span>
+                  </div>
+
+                  <ul className="hp-weather-range" aria-label="Phạm vi dự báo có sẵn">
+                    {STAGE4_WEATHER_PREVIEW.ranges.map((item) => (
+                      <li key={item.code}>
+                        <span aria-hidden="true">{item.code}</span>
+                        {item.label}
+                      </li>
+                    ))}
                   </ul>
                 </div>
-                <Link href="/" className="hp-solid-btn">
-                  Mở trang thời tiết <span aria-hidden="true">↗</span>
-                </Link>
+
+                <p className="hp-weather-note">
+                  Mở để tìm thành phố bất kỳ và xem dự báo mới nhất.
+                </p>
+
+                <div className="hp-bento-footer">
+                  <Link href="/" className="hp-solid-btn hp-bento-cta">
+                    Mở trang thời tiết <span aria-hidden="true">↗</span>
+                  </Link>
+                </div>
               </div>
             </article>
           </div>
