@@ -4,7 +4,6 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openAuthModal } from "@/components/AuthButton";
-import { Header } from "@/components/Header";
 import { GlassSelect } from "@/components/ui/GlassSelect";
 
 const PublishRouteModal = dynamic(
@@ -459,8 +458,6 @@ export function CommunityFeed({ initialCategory = "Tất cả" }: CommunityFeedP
 
   return (
     <>
-      <Header />
-
       <main className="community-main">
         <section className="community-title-row" aria-label="Giới thiệu cộng đồng lộ trình">
           <div className="community-title-left">

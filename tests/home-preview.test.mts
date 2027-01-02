@@ -384,6 +384,7 @@ test("home-preview uses existing web assets, alternating route markers, and redu
 
 test("home promotion keeps weather, planner, and community navigation on their own routes", () => {
   const home = readFileSync(new URL("../src/app/page.tsx", import.meta.url), "utf8");
+  const layout = readFileSync(new URL("../src/app/layout.tsx", import.meta.url), "utf8");
   const weather = readFileSync(new URL("../src/app/weather/page.tsx", import.meta.url), "utf8");
   const preview = readFileSync(new URL("../src/app/home-preview/page.tsx", import.meta.url), "utf8");
   const header = readFileSync(new URL("../src/components/Header.tsx", import.meta.url), "utf8");
@@ -393,13 +394,22 @@ test("home promotion keeps weather, planner, and community navigation on their o
   );
 
   assert.ok(home.includes("<HomePreview />"));
+  assert.match(layout, /<Header\s*\/>/);
   assert.ok(weather.includes("<WeatherApp />"));
   assert.ok(preview.includes('redirect("/")'));
-  assert.match(header, /href="\/weather" className=\{`header-nav-tab\$\{isWeather/);
-  assert.match(header, /href="\/planner" className=\{`header-nav-tab\$\{isPlanner/);
-  assert.match(header, /href="\/community" className=\{`header-nav-tab\$\{isCommunity/);
+  const headerLinkTags = [...header.matchAll(/<Link\b[^>]*>/g)].map(([tag]) => tag);
+  for (const [href, activeFlag] of [
+    ["/weather", "isWeather"],
+    ["/planner", "isPlanner"],
+    ["/community", "isCommunity"],
+  ]) {
+    const link = headerLinkTags.find((tag) => tag.includes(`href="${href}"`));
+    assert.ok(link, `shared header should link to ${href}`);
+    assert.ok(link.includes(activeFlag), `${href} link should use its route active state`);
+  }
+  assert.match(header, /href="\/" className="header-logo"/);
   assert.equal(header.includes("/home-preview"), false);
-  assert.match(homeView, /<a className="hp-nav-link" href="#start">/);
-  assert.equal(homeView.includes('className="hp-nav-link is-active"'), false);
-  assert.match(homeView, /<Link className="hp-nav-link" href="\/weather">/);
+  assert.equal(homeView.includes("hp-header"), false, "Home must use the root shared header");
+  assert.equal(homeView.includes('href="#start"'), false, "the planner nav must not point to the Home hero");
+  assert.equal(homeView.includes("<footer"), false, "the current Home footer has been removed for review");
 });

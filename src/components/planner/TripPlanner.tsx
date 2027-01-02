@@ -20,7 +20,6 @@ import { CSS } from "@dnd-kit/utilities";
 import dynamic from "next/dynamic";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openAuthModal } from "@/components/AuthButton";
-import { Header } from "@/components/Header";
 import { GlassSelect } from "@/components/ui/GlassSelect";
 import { Time24Picker } from "@/components/ui/Time24Picker";
 import {
@@ -1087,8 +1086,6 @@ export function TripPlanner() {
 
   return (
     <>
-      <Header />
-
       <main className="planner-main">
         <section className="planner-title-row">
           <div className="planner-title-left">

@@ -29,7 +29,11 @@ export function Header() {
       </Link>
 
       <nav className="header-nav" aria-label="Điều hướng chính">
-        <Link href="/weather" className={`header-nav-tab${isWeather ? " is-active" : ""}`}>
+        <Link
+          href="/weather"
+          className={`header-nav-tab${isWeather ? " is-active" : ""}`}
+          aria-current={isWeather ? "page" : undefined}
+        >
           <svg
             width="18"
             height="18"
@@ -45,7 +49,11 @@ export function Header() {
           </svg>
           <span>Thời tiết</span>
         </Link>
-        <Link href="/planner" className={`header-nav-tab${isPlanner ? " is-active" : ""}`}>
+        <Link
+          href="/planner"
+          className={`header-nav-tab${isPlanner ? " is-active" : ""}`}
+          aria-current={isPlanner ? "page" : undefined}
+        >
           <svg
             width="18"
             height="18"
@@ -63,7 +71,11 @@ export function Header() {
           </svg>
           <span>Lập lộ trình</span>
         </Link>
-        <Link href="/community" className={`header-nav-tab${isCommunity ? " is-active" : ""}`}>
+        <Link
+          href="/community"
+          className={`header-nav-tab${isCommunity ? " is-active" : ""}`}
+          aria-current={isCommunity ? "page" : undefined}
+        >
           <svg
             width="18"
             height="18"
