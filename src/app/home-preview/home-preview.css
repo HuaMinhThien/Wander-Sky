@@ -404,7 +404,7 @@ header.hp-header {
 }
 
 .hp-hero-title-enter {
-  animation-duration: 0.64s;
+  animation-duration: 1s;
 }
 
 @keyframes hpHeroRise {
