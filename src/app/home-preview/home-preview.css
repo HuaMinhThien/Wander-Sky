@@ -403,6 +403,10 @@ header.hp-header {
   animation: hpHeroRise 0.5s var(--hp-ease) var(--hp-delay, 0ms) both;
 }
 
+.hp-hero-title-enter {
+  animation-duration: 0.64s;
+}
+
 @keyframes hpHeroRise {
   from {
     opacity: 0;

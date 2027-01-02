@@ -1602,7 +1602,7 @@ export function HomePreview() {
               <span className="hp-eyebrow-dot" aria-hidden="true" />
               ĐI ĐÂU CŨNG CÓ DỰ BÁO ĐỒNG HÀNH
             </span>
-            <h1 className="hp-hero-enter" style={{ ["--hp-delay" as string]: "70ms" }}>
+            <h1 className="hp-hero-enter hp-hero-title-enter" style={{ ["--hp-delay" as string]: "70ms" }}>
               Lên kế hoạch cho chuyến đi,
               <br />
               <em>nhìn cả thời tiết dọc đường.</em>
