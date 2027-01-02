@@ -2571,45 +2571,424 @@ main.home-preview .hp-bento-card:focus-within::before {
   background: #08112e;
 }
 
-.hp-cta-poster,
-.hp-cta-video {
+/* Camping roadtrip 2D SVG/CSS loop (24s seamless: Coast -> Mountains -> Sunset -> Night -> Coast) */
+.hp-roadtrip {
+  --hp-rt-duration: 24s;
+  --hp-rt-delay: -1.8s;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #0a2038;
+  pointer-events: none;
+}
+
+.hp-roadtrip[data-paused="true"] * {
+  animation-play-state: paused !important;
+}
+
+.hp-rt-scenes {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.hp-rt-scene {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  will-change: opacity;
+}
+
+.hp-rt-scene-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.hp-rt-scene-coast {
+  opacity: 1;
+  animation: hpRtSceneCoast var(--hp-rt-duration) steps(1, end) var(--hp-rt-delay) infinite;
+}
+
+.hp-rt-scene-mountains {
+  animation: hpRtSceneMountains var(--hp-rt-duration) steps(1, end) var(--hp-rt-delay) infinite;
+}
+
+.hp-rt-scene-sunset {
+  animation: hpRtSceneSunset var(--hp-rt-duration) steps(1, end) var(--hp-rt-delay) infinite;
+}
+
+.hp-rt-scene-night {
+  animation: hpRtSceneNight var(--hp-rt-duration) steps(1, end) var(--hp-rt-delay) infinite;
+}
+
+@keyframes hpRtSceneCoast {
+  0% { opacity: 1; }
+  25% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+@keyframes hpRtSceneMountains {
+  0% { opacity: 0; }
+  25% { opacity: 1; }
+  50% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+@keyframes hpRtSceneSunset {
+  0% { opacity: 0; }
+  50% { opacity: 1; }
+  75% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+@keyframes hpRtSceneNight {
+  0% { opacity: 0; }
+  75% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* Subtle ambient scene details */
+.hp-rt-clouds {
+  animation: hpRtDrift 18s linear infinite;
+}
+
+.hp-rt-waves {
+  animation: hpRtWaveShift 6s ease-in-out infinite alternate;
+}
+
+.hp-rt-stars-a {
+  animation: hpRtTwinkle 3.6s ease-in-out infinite alternate;
+}
+
+.hp-rt-stars-b {
+  animation: hpRtTwinkle 4.4s ease-in-out -1.7s infinite alternate;
+}
+
+.hp-rt-shooting-star {
+  opacity: 0;
+  animation: hpRtShootingStar 6s ease-out var(--hp-rt-delay) infinite;
+}
+
+@keyframes hpRtDrift {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-48px, 0, 0); }
+}
+
+@keyframes hpRtWaveShift {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-26px, 1px, 0); }
+}
+
+@keyframes hpRtTwinkle {
+  0% { opacity: 0.45; }
+  100% { opacity: 1; }
+}
+
+@keyframes hpRtShootingStar {
+  0%, 78% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+  }
+  81% {
+    opacity: 0.9;
+  }
+  90%, 100% {
+    opacity: 0;
+    transform: translate3d(96px, 44px, 0);
+  }
+}
+
+/* Midground passing trees strip */
+.hp-rt-trees {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 20px;
+  height: 118px;
+  z-index: 1;
+  overflow: hidden;
+}
+
+.hp-rt-trees-track {
+  display: flex;
+  width: 200%;
+  height: 100%;
+  will-change: transform;
+  animation: hpRtTreesScroll 14s linear infinite;
+}
+
+.hp-rt-trees-tile {
+  width: 50%;
+  height: 100%;
+  flex-shrink: 0;
+  display: block;
+}
+
+@keyframes hpRtTreesScroll {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
+}
+
+/* Road strip */
+.hp-rt-road {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 24px;
+  z-index: 2;
+  background: linear-gradient(180deg, #1b2436 0%, #0f1626 100%);
+  border-top: 2px solid #2b454c;
+  overflow: hidden;
+}
+
+.hp-rt-road-verge {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: rgba(164, 214, 206, 0.16);
+}
+
+.hp-rt-road-dashes {
+  position: absolute;
+  left: 0;
+  right: -64px;
+  top: 50%;
+  height: 2.5px;
+  margin-top: -1px;
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(241, 232, 198, 0.72) 0 28px,
+    transparent 28px 64px
+  );
+  will-change: transform;
+  animation: hpRtRoadScroll 0.85s linear infinite;
+}
+
+@keyframes hpRtRoadScroll {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-64px, 0, 0); }
+}
+
+/* Camper / 4x4 with roof camping gear */
+.hp-rt-camper {
+  position: absolute;
+  left: clamp(28px, 9%, 118px);
+  bottom: 13px;
+  width: 118px;
+  z-index: 2;
+  will-change: transform;
+  animation: hpRtCamperCruise 6.4s ease-in-out infinite;
+}
+
+.hp-rt-camper-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.hp-rt-camper-body {
+  animation: hpRtCamperBob 0.55s ease-in-out infinite alternate;
+}
+
+.hp-rt-wheel-rear,
+.hp-rt-wheel-front {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hpRtWheelSpin 0.68s linear infinite;
+}
+
+.hp-rt-headlight {
+  opacity: 0.1;
+  animation: hpRtHeadlight var(--hp-rt-duration) steps(1, end) var(--hp-rt-delay) infinite;
+}
+
+.hp-rt-cabin-glow {
+  opacity: 0;
+  animation: hpRtCabinGlow var(--hp-rt-duration) steps(1, end) var(--hp-rt-delay) infinite;
+}
+
+.hp-rt-exhaust {
+  animation: hpRtExhaust 1.1s ease-out infinite;
+}
+
+@keyframes hpRtCamperCruise {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(16px, 0, 0); }
+}
+
+@keyframes hpRtCamperBob {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(0, -1.6px, 0); }
+}
+
+@keyframes hpRtWheelSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes hpRtHeadlight {
+  0% { opacity: 0.12; }
+  25% { opacity: 0.28; }
+  50% { opacity: 0.66; }
+  75% { opacity: 0.92; }
+  100% { opacity: 0.12; }
+}
+
+@keyframes hpRtCabinGlow {
+  0% { opacity: 0; }
+  25% { opacity: 0.12; }
+  50% { opacity: 0.45; }
+  75% { opacity: 0.72; }
+  100% { opacity: 0; }
+}
+
+@keyframes hpRtExhaust {
+  0% {
+    opacity: 0.55;
+    transform: translate3d(2px, 0, 0) scale(0.75);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-16px, -6px, 0) scale(1.35);
+  }
+}
+
+/* Giant foreground wipe tree sweeping right -> left at every scene boundary */
+.hp-rt-wipe {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -12%;
+  width: 124%;
+  z-index: 3;
+  will-change: transform;
+  transform: translate3d(calc(100% + 260px), 0, 0);
+  visibility: hidden;
+  animation: hpRtTreeWipe var(--hp-rt-duration) linear var(--hp-rt-delay) infinite;
+}
+
+.hp-rt-wipe-core {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #071620 0%, #091d28 50%, #071620 100%);
+  overflow: hidden;
+}
+
+.hp-rt-wipe-trunk {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: center 54%;
   display: block;
 }
 
-.hp-cta-poster {
-  opacity: 0.92;
+.hp-rt-wipe-edge {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  width: 240px;
+  display: block;
 }
 
-.hp-cta-video {
-  opacity: 0;
-  transition: opacity 0.6s var(--hp-ease);
+.hp-rt-wipe-edge-left {
+  left: -238px;
 }
 
-.hp-cta-video.is-ready {
-  opacity: 0.92;
+.hp-rt-wipe-edge-right {
+  right: -238px;
+}
+
+@keyframes hpRtTreeWipe {
+  0% {
+    visibility: visible;
+    transform: translate3d(0, 0, 0);
+  }
+  2.8% {
+    visibility: visible;
+    transform: translate3d(calc(-100% - 260px), 0, 0);
+  }
+  2.81%, 22.19% {
+    visibility: hidden;
+    transform: translate3d(calc(100% + 260px), 0, 0);
+  }
+  22.2% {
+    visibility: visible;
+    transform: translate3d(calc(100% + 260px), 0, 0);
+  }
+  25% {
+    visibility: visible;
+    transform: translate3d(0, 0, 0);
+  }
+  27.8% {
+    visibility: visible;
+    transform: translate3d(calc(-100% - 260px), 0, 0);
+  }
+  27.81%, 47.19% {
+    visibility: hidden;
+    transform: translate3d(calc(100% + 260px), 0, 0);
+  }
+  47.2% {
+    visibility: visible;
+    transform: translate3d(calc(100% + 260px), 0, 0);
+  }
+  50% {
+    visibility: visible;
+    transform: translate3d(0, 0, 0);
+  }
+  52.8% {
+    visibility: visible;
+    transform: translate3d(calc(-100% - 260px), 0, 0);
+  }
+  52.81%, 72.19% {
+    visibility: hidden;
+    transform: translate3d(calc(100% + 260px), 0, 0);
+  }
+  72.2% {
+    visibility: visible;
+    transform: translate3d(calc(100% + 260px), 0, 0);
+  }
+  75% {
+    visibility: visible;
+    transform: translate3d(0, 0, 0);
+  }
+  77.8% {
+    visibility: visible;
+    transform: translate3d(calc(-100% - 260px), 0, 0);
+  }
+  77.81%, 97.19% {
+    visibility: hidden;
+    transform: translate3d(calc(100% + 260px), 0, 0);
+  }
+  97.2% {
+    visibility: visible;
+    transform: translate3d(calc(100% + 260px), 0, 0);
+  }
+  100% {
+    visibility: visible;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 .hp-cta-scrim {
   position: absolute;
   inset: 0;
+  z-index: 4;
   background:
     radial-gradient(
-      ellipse 58% 78% at 50% 50%,
+      ellipse 52% 68% at 50% 45%,
       rgba(5, 9, 28, 0.72) 0%,
-      rgba(5, 9, 28, 0.44) 54%,
-      rgba(5, 9, 28, 0.16) 100%
+      rgba(5, 9, 28, 0.36) 54%,
+      rgba(5, 9, 28, 0.04) 100%
     ),
     linear-gradient(
       180deg,
-      rgba(5, 8, 29, 0.42) 0%,
-      rgba(5, 8, 29, 0.14) 50%,
-      rgba(5, 8, 29, 0.48) 100%
+      rgba(5, 8, 29, 0.24) 0%,
+      rgba(5, 8, 29, 0.06) 54%,
+      rgba(5, 8, 29, 0.14) 100%
     );
 }
 
@@ -3095,22 +3474,69 @@ main.home-preview :is(a, button, input:not(.hp-place-input):not(.hp-time-input))
     padding: 40px 20px;
   }
 
-  .hp-cta-video {
-    display: none !important;
+  /* Reduce roadtrip visual detail & motion on mobile */
+  .hp-rt-detail-secondary,
+  .hp-rt-tree-back {
+    display: none;
+  }
+
+  .hp-rt-clouds,
+  .hp-rt-waves,
+  .hp-rt-stars-a,
+  .hp-rt-camper,
+  .hp-rt-camper-body,
+  .hp-rt-wheel-rear,
+  .hp-rt-wheel-front {
+    animation: none;
+  }
+
+  .hp-rt-trees {
+    bottom: 16px;
+    height: 76px;
+  }
+
+  .hp-rt-trees-track {
+    animation-duration: 24s;
+  }
+
+  .hp-rt-road {
+    height: 18px;
+  }
+
+  .hp-rt-road-dashes {
+    animation-duration: 1.8s;
+  }
+
+  .hp-rt-camper {
+    left: 12px;
+    bottom: 10px;
+    width: 78px;
+  }
+
+  .hp-rt-wipe-edge {
+    width: 140px;
+  }
+
+  .hp-rt-wipe-edge-left {
+    left: -138px;
+  }
+
+  .hp-rt-wipe-edge-right {
+    right: -138px;
   }
 
   .hp-cta-scrim {
     background:
       radial-gradient(
-        ellipse 82% 88% at 50% 50%,
+        ellipse 82% 80% at 50% 40%,
         rgba(5, 9, 28, 0.72) 0%,
-        rgba(5, 9, 28, 0.42) 100%
+        rgba(5, 9, 28, 0.36) 100%
       ),
       linear-gradient(
         180deg,
-        rgba(5, 8, 29, 0.36) 0%,
-        rgba(5, 8, 29, 0.16) 50%,
-        rgba(5, 8, 29, 0.44) 100%
+        rgba(5, 8, 29, 0.22) 0%,
+        rgba(5, 8, 29, 0.08) 55%,
+        rgba(5, 8, 29, 0.16) 100%
       );
   }
 
@@ -3148,8 +3574,30 @@ main.home-preview :is(a, button, input:not(.hp-place-input):not(.hp-time-input))
     transform: none !important;
   }
 
-  .hp-cta-video {
+  /* Static Coast frame for reduced motion */
+  .hp-roadtrip,
+  .hp-roadtrip * {
+    animation: none !important;
+  }
+
+  .hp-rt-scene {
+    opacity: 0 !important;
+  }
+
+  .hp-rt-scene-coast {
+    opacity: 1 !important;
+  }
+
+  .hp-rt-wipe {
     display: none !important;
+  }
+
+  .hp-rt-headlight {
+    opacity: 0.14 !important;
+  }
+
+  .hp-rt-cabin-glow {
+    opacity: 0 !important;
   }
 
   .hp-leg-active {
